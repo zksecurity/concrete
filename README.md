@@ -65,15 +65,23 @@ a collision (`ConcreteTree.binding`). A claim that names its tree, such as
 It does not show:
 
 - **Who computed the witness.** It is public; anyone can restate it in a new claim.
-- **Witnesses below the first `∃`.** Only `Exists.intro` at the head of the proof is read. The
-  verifier should use claims of the form `∃ x, P x ∧ ConcreteTree (enc x) D`, as `ClaimNat` and
-  `ClaimTree` are, and fix all of `claim`.
+- **Values inside `Q`.** Only the committed value is extracted. A `Q` that asserts other trees
+  exist does not make them extractable.
+
+The check unfolds the claim, at any transparency, and accepts only `∃ t : Tree, Q t ∧
+ConcreteTree t D`, `∃ n : Nat, Q n ∧ ConcreteNat n D` (`ClaimTree`, `ClaimNat`), or a claim
+that states its value. The witness is then the committed value itself. A program is claimed
+through its tree, with `Q` decoding it (`ConcreteTest.Shapes`); a claim `∃ p, Q p ∧
+ConcreteTree (enc p) D` is refused, as `p` need not determine the tree efficiently, or at
+all. Equal subtrees are merged by content, not digest, and a list cell reached twice is
+refused, so the `Dag` is at most as large as the witness term. The check recomputes the digest
+of what it read and compares it with `D`.
 
 Why a numeral: no proposition can force knowledge of a value, since if `a` and `b` satisfy it so
 does `if hardBit then a else b`. The written witness rules this out for the witness, and the
 numeral rules it out for `D`.
 
-`ConcreteTest.Limits` and `ConcreteTest.Witness` check these cases.
+`ConcreteTest.Limits`, `ConcreteTest.Witness` and `ConcreteTest.Shapes` check these cases.
 
 ## Checking untrusted claims
 
@@ -118,7 +126,7 @@ in one leaf.
 - `Concrete/Witness.lean`: witness terms, `Dag`, `witness%`, `concrete_tree`.
 - `Concrete/Check.lean`: the check and extraction.
 - `ConcreteTest/`: known answers, claims and composition (`Basic`), fixed digests (`Vectors`),
-  the limits above (`Limits`), and witnesses (`Witness`).
+  the limits above (`Limits`), witnesses (`Witness`), and refused claim shapes (`Shapes`).
 
 Build: `lake build Concrete ConcreteTest`.
 
