@@ -109,4 +109,35 @@ def suffixes (n : Nat) : Expr := Id.run do
   | .ok g => g.nodes.size == 4 && g.leaves == 3
   | .error _ => false
 
+/-! Refusals do not print the submitted term: written out, a term of a few shared objects can be
+exponentially long. -/
+
+/-- `Nat.add e e`, `n` times over: `n + 1` objects, `2 ^ n` additions written out. -/
+def doubling : Nat → Expr
+  | 0 => mkConst ``Nat.zero
+  | n + 1 => let e := doubling n; mkApp2 (mkConst ``Nat.add) e e
+
+#guard match readDag (doubling 64) with
+  | .error e => e == "not a witness term"
+  | .ok _ => false
+
+/-- Claims nothing. -/
+def Anything : Nat → Prop := fun _ => True
+
+run_meta do
+  let e := doubling 64
+  let theorem_ (name : Name) (type value : Expr) : MetaM Unit :=
+    addDecl <| .thmDecl { name, levelParams := [], type, value }
+  theorem_ `ConcreteTest.Shapes.hugeType (mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) e e)
+    (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Nat) e)
+  theorem_ `ConcreteTest.Shapes.hugeDigest (mkApp (mkConst ``Anything) e) (mkConst ``True.intro)
+
+/-- error: `ConcreteTest.Shapes.hugeType` does not prove the expected claim: (too large to print) -/
+#guard_msgs in
+#check_claim hugeType : Anything
+
+/-- error: the digest in `ConcreteTest.Shapes.hugeDigest` is not a numeral: (too large to print) -/
+#guard_msgs in
+#check_claim hugeDigest : Anything
+
 end ConcreteTest.Shapes

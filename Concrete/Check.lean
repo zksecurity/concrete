@@ -50,6 +50,25 @@ def numeral? (e : Expr) : Option Nat :=
     | some n => if e == mkNatLit n then some n else none
     | none => none
 
+/-- Whether `e`, written out without sharing, has at most `n` nodes. Stops after `n` steps. -/
+def fitsIn (n : Nat) (e : Expr) : Bool :=
+  (go e n).isSome
+where
+  go (e : Expr) : Nat → Option Nat
+    | 0 => none
+    | fuel + 1 =>
+      match e with
+      | .app f a => go f fuel >>= go a
+      | .lam _ t b _ | .forallE _ t b _ => go t fuel >>= go b
+      | .letE _ t v b _ => go t fuel >>= go v >>= go b
+      | .mdata _ b | .proj _ _ b => go b fuel
+      | _ => some fuel
+
+/-- A submitted term for an error message. Written out, a term of a few shared objects can be
+exponentially long, so only small terms are printed. -/
+def shown (e : Expr) : MessageData :=
+  if fitsIn 1000 e then indentExpr e else m!" (too large to print)"
+
 /-- The axioms a claim may use. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
@@ -120,11 +139,11 @@ def check (decl : Name) (claim : Expr) : MetaM (Nat × Extracted) := do
     unless allowedAxioms.contains ax do
       throwError "`{decl}` depends on the axiom `{ax}`"
   let .app f dE := info.type
-    | throwError "`{decl}` does not prove the expected claim:{indentExpr info.type}"
+    | throwError "`{decl}` does not prove the expected claim:{shown info.type}"
   unless f == claim do
-    throwError "`{decl}` does not prove the expected claim:{indentExpr info.type}"
+    throwError "`{decl}` does not prove the expected claim:{shown info.type}"
   let some d := numeral? dE
-    | throwError "the digest in `{decl}` is not a numeral:{indentExpr dE}"
+    | throwError "the digest in `{decl}` is not a numeral:{shown dE}"
   unless d < 2 ^ 256 do throwError "the digest {d} is not below 2 ^ 256"
   let sh ← shape info.type dE
   if sh matches .stated then return (d, .stated)

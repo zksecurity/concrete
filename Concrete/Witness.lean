@@ -106,7 +106,7 @@ private partial def readTree (e : Expr) : StateT ReadState (Except String) Nat :
       pure (Node.leaf bytes)
     | .app (.const ``Concrete.Tree.node []) cs =>
       pure (Node.node (← (← readList treeTy cs).mapM readTree).toArray)
-    | _ => throw s!"not a witness term: {e}"
+    | _ => throw "not a witness term"
   let s ← get
   let i ← match s.byNode[x]? with
     | some i => pure i
