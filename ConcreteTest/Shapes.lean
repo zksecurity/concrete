@@ -140,4 +140,49 @@ run_meta do
 #guard_msgs in
 #check_claim hugeDigest : Anything
 
+/-- `max l l`, `n` times over: `n + 1` objects, `2 ^ n` maxima written out. The kernel itself
+takes time exponential in `n` here, so the test uses `n = 20`, at which the kernel takes a fraction
+of a second and printing the level took a minute. -/
+def doublingLevel : Nat → Level
+  | 0 => .zero
+  | n + 1 => let l := doublingLevel n; .max l l
+
+/-- Holds of anything. -/
+inductive Holds (n : Nat) : Prop
+  | intro
+
+run_meta do
+  let e := doubling 64
+  let l := doublingLevel 20
+  let nat := mkConst ``Nat
+  let theorem_ (name : Name) (type value : Expr) : MetaM Unit :=
+    addDecl <| .thmDecl { name, levelParams := [], type, value }
+  let claim (name : Name) (body : Expr) : MetaM Unit :=
+    let type := mkForall `d .default nat (mkSort 0)
+    let value := mkLambda `d .default nat body
+    addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
+  let unit := mkConst ``PUnit [l]
+  theorem_ `ConcreteTest.Shapes.hugeLevel (mkApp3 (mkConst ``Eq [.succ l]) (mkSort l) unit unit)
+    (mkApp2 (mkConst ``Eq.refl [.succ l]) (mkSort l) unit)
+  let holds := mkApp (mkConst ``Holds) e
+  let some_ := mkLambda `n .default nat holds
+  claim `ConcreteTest.Shapes.HugeClaim holds
+  claim `ConcreteTest.Shapes.HugeExists (mkApp2 (mkConst ``Exists [1]) nat some_)
+  theorem_ `ConcreteTest.Shapes.hugeClaim (mkApp (mkConst `ConcreteTest.Shapes.HugeClaim) (mkNatLit 0))
+    (mkApp (mkConst ``Holds.intro) e)
+  theorem_ `ConcreteTest.Shapes.hugeExists (mkApp (mkConst `ConcreteTest.Shapes.HugeExists) (mkNatLit 0))
+    (mkApp4 (mkConst ``Exists.intro [1]) nat some_ (mkNatLit 0) (mkApp (mkConst ``Holds.intro) e))
+
+/-- error: `ConcreteTest.Shapes.hugeLevel` does not prove the expected claim: (too large to print) -/
+#guard_msgs in
+#check_claim hugeLevel : Anything
+
+/-- error: unsupported claim: (too large to print) -/
+#guard_msgs in
+#check_claim hugeClaim : HugeClaim
+
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`: (too large to print) -/
+#guard_msgs in
+#check_claim hugeExists : HugeExists
+
 end ConcreteTest.Shapes

@@ -54,6 +54,35 @@ partial def list? (ty : Expr) : Expr → Option (List Expr)
     if t == ty then (x :: ·) <$> list? ty xs else none
   | _ => none
 
+/-- Whether `e`, written out without sharing, has at most `n` nodes, counting universe levels.
+Stops after `n` steps. -/
+def fitsIn (n : Nat) (e : Expr) : Bool :=
+  (go e n).isSome
+where
+  go (e : Expr) : Nat → Option Nat
+    | 0 => none
+    | fuel + 1 =>
+      match e with
+      | .app f a => go f fuel >>= go a
+      | .lam _ t b _ | .forallE _ t b _ => go t fuel >>= go b
+      | .letE _ t v b _ => go t fuel >>= go v >>= go b
+      | .mdata _ b | .proj _ _ b => go b fuel
+      | .sort u => level u fuel
+      | .const _ us => us.foldlM (fun fuel u => level u fuel) fuel
+      | _ => some fuel
+  level (u : Level) : Nat → Option Nat
+    | 0 => none
+    | fuel + 1 =>
+      match u with
+      | .succ u => level u fuel
+      | .max u v | .imax u v => level u fuel >>= level v
+      | _ => some fuel
+
+/-- A submitted term for an error message. Written out, a term of a few shared objects can be
+exponentially long, so only small terms are printed. -/
+def shown (e : Expr) : MessageData :=
+  if fitsIn 1000 e then indentExpr e else m!" (too large to print)"
+
 /-! ## Directed acyclic graphs -/
 
 /-- A node of a `Dag`; children are indices of earlier nodes. -/
@@ -186,7 +215,7 @@ private partial def prove (e : Expr) : StateT (Std.HashMap USize (Nat × Expr)) 
       let d := nodeDigest ds
       let hd ← mkDecideProof (← mkEq (mkApp (mkConst ``nodeDigest) dsE) (mkNatLit d))
       pure (d, mkAppN (mkConst ``ConcreteTree.node) #[cs, dsE, mkNatLit d, h, hd])
-    | _ => throwError "not a witness term:{indentExpr e}"
+    | _ => throwError "not a witness term:{shown e}"
   modify (·.insert (addr e) r)
   return r
 where
