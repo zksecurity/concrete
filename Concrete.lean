@@ -4,3 +4,4 @@ import Concrete.Tree
 import Concrete.Basic
 import Concrete.Hex
 import Concrete.Check
+import Concrete.Witness

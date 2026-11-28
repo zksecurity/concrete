@@ -9,11 +9,10 @@ import Concrete.Tree
   concrete when its children are, and its digest is computed from theirs, so a part with a
   proved digest is not hashed again.
 
-In a claim, a theorem whose type is `claim D` with `D` written as a numeral (checked by
-`Concrete.Check`), these say that every distinct hash input of the witness was evaluated in
-some build, for a claim whose property does not refer to hashing (see the README). A proof
-cannot cover several candidate values without saying which one: two candidates with the same
-digest would be a SHA3-256 collision (`ConcreteTree.binding`).
+In a claim, a theorem whose type is `claim D` with `D` written as a numeral and, for an
+existential claim, the witness written in the proof (checked by `Concrete.Check`), `D` names the
+witness: two witnesses with the same digest would be a SHA3-256 collision
+(`ConcreteTree.binding`).
 -/
 
 namespace Concrete
@@ -70,10 +69,8 @@ theorem ConcreteNat.binding {n n' D : Nat} (h : ConcreteNat n D) (h' : ConcreteN
 
 /-! ## Claims
 
-A claim fixed by a verifier usually has one of these forms. `P` must not refer to digests or
-hashing: the claim `∃ m, ConcreteNat m D ∧ ∀ y, ConcreteNat y D → m ≤ y` (the least number with
-digest `D`) is provable from any number with digest `D`, while its witness is unknown
-(`ConcreteTest.Limits`). -/
+A claim fixed by a verifier usually has one of these forms. Its proof must write the witness
+(`Concrete.Witness`): `⟨1000003, hp, hd⟩`, or `⟨witness% t, hp, by concrete_tree⟩` for a tree. -/
 
 /-- Some number with property `P` has digest `D`. -/
 def ClaimNat (P : Nat → Prop) (D : Nat) : Prop := ∃ n, P n ∧ ConcreteNat n D
