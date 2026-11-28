@@ -7,7 +7,7 @@ identically on every 25-bit slot. ρ and π together move lane `p` by a fixed di
 1600; lanes are moved five at a time by one multiplication, with the five chosen so that all
 copies in the product fall in different residue classes modulo 25 and so never overlap.
 
-Checked against known answers in `ConcreteTest`.
+Checked against known answers in `ConcreteTest`, and proved equal to FIPS 202 in `Concrete.Spec`.
 A message is a little-endian natural `m` with its byte length; the digest is a little-endian
 256-bit natural.
 -/
