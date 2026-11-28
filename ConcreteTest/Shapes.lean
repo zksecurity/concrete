@@ -106,7 +106,8 @@ def suffixes (n : Nat) : Expr := Id.run do
   return mkApp (mkConst ``Tree.node) (listExpr treeTy siblings.toList)
 
 #guard match readDag (suffixes 2) with
-  | .ok g => g.nodes.size == 4 && g.leaves == 3
+  | .ok g => g.nodes.size == 4 && g.leaves == 3 &&
+    g.digest == (Tree.node [.node [.leaf []], .node [.leaf [], .leaf []]]).digest
   | .error _ => false
 
 /-! Refusals do not print the submitted term: written out, a term of a few shared objects can be
