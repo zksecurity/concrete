@@ -5,3 +5,4 @@ import Concrete.Basic
 import Concrete.Hex
 import Concrete.Check
 import Concrete.Witness
+import Concrete.Spec
