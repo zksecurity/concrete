@@ -1,0 +1,112 @@
+import ConcreteTest.Limits
+import ConcreteTest.Witness
+
+/-! Claims whose witness is not the committed value are refused, so that extraction always
+returns the committed tree or number. From an adversarial design review. -/
+
+namespace ConcreteTest.Shapes
+
+open Lean Concrete Concrete.Witness
+
+/-- The witness is a source erased by the encoding: two witnesses, one digest. -/
+def Erased (D : Nat) : Prop := ∃ x : Nat, x < 2 ∧ ConcreteTree (Tree.ofNat (x * 0 + 1000003)) D
+
+theorem erased : Erased
+    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+  ⟨0, by decide, ConcreteTest.factor_digest⟩
+
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
+  ∃ x,
+    x < 2 ∧
+      ConcreteTree (Tree.ofNat (x * 0 + 1000003))
+        25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
+#guard_msgs in
+#check_claim erased : Erased
+
+/-- The witness is a part of the committed tree. -/
+def Wrapped (D : Nat) : Prop := ∃ x : Tree, True ∧ ConcreteTree (.node [x, x]) D
+
+theorem wrapped : Wrapped
+    73194352349212565943320758969668268169960885513330737107680950073938759667596 :=
+  ⟨witness% .leaf [1], trivial, by decide +kernel⟩
+
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
+  ∃ x,
+    True ∧ ConcreteTree (Tree.node [x, x]) 73194352349212565943320758969668268169960885513330737107680950073938759667596 -/
+#guard_msgs in
+#check_claim wrapped : Wrapped
+
+/-- The existential is below a conjunction. -/
+def Buried (D : Nat) : Prop := True ∧ ConcreteTest.Limits.LeastClaim D
+
+theorem buried : Buried
+    67429889897984932229907236798772346361021034223543145448016477608145668069808 :=
+  ⟨trivial, ConcreteTest.Limits.least⟩
+
+/-- error: unsupported claim:
+  True ∧ Limits.LeastClaim 67429889897984932229907236798772346361021034223543145448016477608145668069808 -/
+#guard_msgs in
+#check_claim buried : Buried
+
+/-- The existential is behind an irreducible definition. -/
+@[irreducible] def Hidden (D : Nat) : Prop := ConcreteTest.FactorClaim D
+
+theorem hidden : Hidden
+    25882247542220463630622755675140761843051357254717402168318829457893460797409 := by
+  unfold Hidden; exact ConcreteTest.factor
+
+/-- error: `ConcreteTest.Shapes.hidden`: the proof is not `Exists.intro` with the witness written out -/
+#guard_msgs in
+#check_claim hidden : Hidden
+
+/-- The witness is a value of another type. -/
+inductive Program where
+  | stop
+
+def Program.encode : Program → Tree
+  | .stop => Tree.ofNat 1000003
+
+def Typed (D : Nat) : Prop := ∃ p : Program, True ∧ ConcreteTree p.encode D
+
+theorem typed : Typed
+    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+  ⟨.stop, trivial, ConcreteTest.factor_digest⟩
+
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
+  ∃ p, True ∧ ConcreteTree p.encode 25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
+#guard_msgs in
+#check_claim typed : Typed
+
+/-- The same program, claimed through its tree: the property decodes the tree. -/
+def Program.decode : Tree → Option Program
+  | .leaf bs => if bs = natBytes 1000003 then some .stop else none
+  | .node _ => none
+
+def ProgramClaim : Nat → Prop := ClaimTree fun t => (Program.decode t).isSome
+
+theorem program : ProgramClaim
+    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+  ⟨witness% Program.encode .stop, by decide +kernel, by concrete_tree⟩
+
+/-- info: accepted: `ConcreteTest.Shapes.program` commits to 25882247542220463630622755675140761843051357254717402168318829457893460797409 (SHA3-256 e1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839); witness of 1 distinct nodes, 1 leaves, digest 25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
+#guard_msgs in
+#check_claim program : ProgramClaim
+
+/-! List cells reached twice are refused: the lists of lengths `1, …, n` sharing their tails
+are `n` cells, but `n * (n + 1) / 2` children. -/
+
+def suffixes (n : Nat) : Expr := Id.run do
+  let leaf := mkApp (mkConst ``Tree.leaf) (listExpr byteTy [])
+  let cons := mkApp (mkConst ``List.cons [.zero]) treeTy
+  let mut tail := listExpr treeTy []
+  let mut siblings := #[]
+  for _ in [:n] do
+    tail := mkApp2 cons leaf tail
+    siblings := siblings.push (mkApp (mkConst ``Tree.node) tail)
+  return mkApp (mkConst ``Tree.node) (listExpr treeTy siblings.toList)
+
+#guard match readDag (suffixes 2) with
+  | .error e => e == "a list cell is shared"
+  | .ok _ => false
+
+end ConcreteTest.Shapes

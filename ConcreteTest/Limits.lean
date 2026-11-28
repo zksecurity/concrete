@@ -27,11 +27,12 @@ theorem exists_least {P : Nat → Prop} (h : ∃ n, P n) : ∃ m, P m ∧ ∀ y,
       exact ih y hy hpy
     · exact ⟨n, hn, fun y hy => Nat.le_of_not_lt fun h => hlt ⟨y, h, hy⟩⟩
 
-def LeastClaim (D : Nat) : Prop := ∃ m, ConcreteNat m D ∧ ∀ y, ConcreteNat y D → m ≤ y
+def LeastClaim (D : Nat) : Prop := ∃ m, (∀ y, ConcreteNat y D → m ≤ y) ∧ ConcreteNat m D
 
 theorem least : LeastClaim
     67429889897984932229907236798772346361021034223543145448016477608145668069808 :=
-  exists_least ⟨2 ^ 300 + 12345, by decide +kernel⟩
+  have ⟨m, h, hl⟩ := exists_least ⟨2 ^ 300 + 12345, by decide +kernel⟩
+  ⟨m, hl, h⟩
 
 /-- error: `ConcreteTest.Limits.least`: the proof is not `Exists.intro` with the witness written out -/
 #guard_msgs in
