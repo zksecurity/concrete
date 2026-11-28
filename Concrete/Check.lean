@@ -1,26 +1,33 @@
 import Lean
 import Concrete.Basic
+import Concrete.Hex
 
 /-!
-# The literal check
+# The numeral check
 
 The one check made outside the kernel. A claim is accepted when it is a theorem whose type is
-`claim D`, where `claim : Nat → Prop` is fixed by the verifier and `D` is a numeral below
-`2 ^ 256`. The kernel checks everything else. For example, with
+`claim D`, where `claim : Nat → Prop` is a constant fixed by the verifier and `D` is a numeral
+below `2 ^ 256`, and its proof uses only the standard axioms. For example, with
 
-    def FactorClaim (D : Nat) : Prop := ∃ m, HasFactor m ∧ ConcreteNat m D
+    def FactorClaim : Nat → Prop := ClaimNat HasFactor
 
-a theorem `FactorClaim 0x3938…` is accepted for the claim `FactorClaim`.
+a theorem `FactorClaim 2588…7409` is accepted for the claim `FactorClaim`.
 
-The verifier must fix all of `claim`, including how values become trees: with an encoding
-that cannot be inverted efficiently, one could commit to an encoded value without knowing the
-value.
+The digest is read from the theorem's type. The axioms are collected from its proof and the
+proofs it depends on.
 
-The check reads only the theorem's type, never its proof.
+The verifier must fix all of `claim` and everything it depends on, including how values become
+trees: with an encoding that cannot be inverted efficiently, one could commit to an encoded
+value without knowing the value. The property in the claim must not refer to digests or
+hashing (see `ClaimNat`).
 
-Against untrusted files, run `check` in a trusted tool after replaying the declarations
-through the kernel: importing an untrusted module can run code. `#check_claim` is for files
-whose imports are trusted.
+`#check_claim` runs in the claimant's own Lean process, so it only reports on files whose
+imports are trusted: an imported module can run code, and Lean can add declarations without
+kernel checking. For untrusted submissions, first replay them through the kernel with standard
+tooling (`leanchecker --fresh`, or a comparator), then run `check` on the replayed declaration
+in an environment the verifier controls. `collectAxioms` uses stored summaries for imported
+declarations, so the axioms must be collected where the submission's declarations are local,
+not imported from its files.
 -/
 
 namespace Concrete.Check
@@ -72,6 +79,6 @@ elab "#check_claim " id:ident " : " claim:term : command => do
     if e.hasMVar || e.hasFVar then throwError "the claim must be closed"
     return e
   let d ← liftCoreM <| check decl claim
-  logInfo m!"accepted: `{decl}` commits to 0x{String.ofList (Nat.toDigits 16 d)}"
+  logInfo m!"accepted: `{decl}` commits to {d} (SHA3-256 {toHex d})"
 
 end Concrete.Check
