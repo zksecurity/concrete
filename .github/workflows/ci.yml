@@ -17,10 +17,10 @@ jobs:
           build-args: "Concrete ConcreteTest"
           test: false
           lint: false
-      - name: Forbidden tactics, options and files
+      - name: Forbidden sorry, tactics, options and files
         run: |
-          if git grep -nE 'native_decide|bv_decide|maxHeartbeats|maxRecDepth' -- '*.lean'; then
-            echo "forbidden tactic or option" >&2; exit 1
+          if git grep -nwE 'sorry|admit|native_decide|bv_decide|maxHeartbeats|maxRecDepth' -- '*.lean'; then
+            echo "forbidden sorry, tactic or option" >&2; exit 1
           fi
           if [ -n "$(git ls-files '*.py')" ]; then
             echo "Python files are not allowed" >&2; exit 1
