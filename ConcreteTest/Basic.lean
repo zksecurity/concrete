@@ -6,7 +6,7 @@ namespace ConcreteTest
 
 open Concrete
 
-/-! SHA3-256 against Python's `hashlib`, digests as little-endian numbers. -/
+/-! SHA3-256 known answers, digests as little-endian numbers. -/
 example : sha3 [] =
     0x4a43f8804b0ad882fa493be44dff80f562d661a05647c15166d71ebff8c6ffa7 := by decide +kernel
 example : sha3 (leBytes 3 6513249) =
@@ -23,13 +23,13 @@ example : natBytes 256 = [0, 1] := by decide
 def HasFactor (m : Nat) : Prop := 1 < m ∧ m < 1000003 * 999983 ∧ (1000003 * 999983) % m = 0
 
 /-- A proper factor with digest `D`. -/
-def FactorClaim (D : Nat) : Prop := ∃ m, HasFactor m ∧ ConcreteNat m D
+def FactorClaim : Nat → Prop := ClaimNat HasFactor
 
 theorem factor : FactorClaim
     25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
   ⟨1000003, by unfold HasFactor; decide, by decide +kernel⟩
 
-/-- info: accepted: `ConcreteTest.factor` commits to 0x3938d53dc5adf10d054ce83de907c8085921df92828d981d73e2975d5917e7e1 -/
+/-- info: accepted: `ConcreteTest.factor` commits to 25882247542220463630622755675140761843051357254717402168318829457893460797409 (SHA3-256 e1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839) -/
 #guard_msgs in
 #check_claim factor : FactorClaim
 
@@ -37,7 +37,8 @@ theorem factor : FactorClaim
 
 def part : Tree := .node [.leaf [1, 2, 3], .leaf [4]]
 
-theorem part_concrete : ConcreteTree part 94387272480436271666190313851290898160403465318157219618185099131461729219799 := by decide +kernel
+theorem part_concrete : ConcreteTree part
+    94387272480436271666190313851290898160403465318157219618185099131461729219799 := by decide +kernel
 
 /-- `part` is concrete; trees containing it reuse its digest. -/
 instance : Concrete part := ⟨_, part_concrete⟩
@@ -46,17 +47,18 @@ instance : Concrete part := ⟨_, part_concrete⟩
 abbrev whole : Tree := .node [part, .leaf [5], part, Tree.ofNat 1000003]
 
 /-- From the instances: `part` is not hashed again. -/
-theorem whole_composed : ConcreteTree whole 
+theorem whole_composed : ConcreteTree whole
     25078955304550559618148036862198669685743945443401089908281329510438214165565 :=
   ConcreteTree.of_instance whole (by decide +kernel)
 
 /-- From the digests of the children, stated explicitly. -/
-theorem whole_explicit : ConcreteTree whole 
+theorem whole_explicit : ConcreteTree whole
     25078955304550559618148036862198669685743945443401089908281329510438214165565 :=
-  ConcreteTree.node (ds := [94387272480436271666190313851290898160403465318157219618185099131461729219799, 91985782403366700105574446067306208476809602688051752466138091406750161362236, 94387272480436271666190313851290898160403465318157219618185099131461729219799, 25882247542220463630622755675140761843051357254717402168318829457893460797409]) (by
-    simp only [List.map_cons, List.map_nil, part_concrete.symm]; decide +kernel) (by decide +kernel)
+  ConcreteTree.node
+    (.cons part_concrete (.cons rfl (.cons part_concrete (.cons rfl .nil))))
+    (by decide +kernel)
 
-theorem whole_direct : ConcreteTree whole 
+theorem whole_direct : ConcreteTree whole
     25078955304550559618148036862198669685743945443401089908281329510438214165565 := by decide +kernel
 
 /-! Rejected claims. -/
@@ -84,7 +86,7 @@ theorem factorSymbolic : FactorClaim symbolic := by
 #check_claim factorSymbolic : FactorClaim
 
 /-- A claim about a different property. -/
-def SelfClaim (D : Nat) : Prop := ∃ m, m = 1000003 ∧ ConcreteNat m D
+def SelfClaim : Nat → Prop := ClaimNat (fun m => m = 1000003)
 
 theorem self : SelfClaim
     25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
@@ -94,5 +96,14 @@ theorem self : SelfClaim
   SelfClaim 25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
 #guard_msgs in
 #check_claim self : FactorClaim
+
+/-! Hexadecimal. -/
+
+example : toHex (sha3 []) =
+    "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a" := by decide +kernel
+example : ofHex? "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a" =
+    some (sha3 []) := by decide +kernel
+example : ofHex? "A7FF" = none := by decide
+example : ofHex? (toHex 0) = some 0 := by decide
 
 end ConcreteTest
