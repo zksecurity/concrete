@@ -115,6 +115,12 @@ Kernel time with Lean 4.37.0-rc1: about 7 ms per small leaf (one SHA3 permutatio
 1.5 ms per child in a node (32 bytes of a 136-byte block). An application chooses how much goes
 in one leaf.
 
+The hash input of a node or leaf is packed into one number and cut into blocks by shifting, so
+hashing it takes time quadratic in its length: 39 ms to pack 1,024 child digests, 1.1 s for
+4,096. Keep leaves short and nodes narrow; deep trees cost nothing extra. Extraction is linear in
+the number of distinct nodes for bounded arity and leaf length. The leaf count printed by
+`#check_claim` is exact and can be a large number; `check` does not compute it.
+
 ## Layout
 
 - `Concrete/Sha3.lean`: SHA3-256 on numbers, for the kernel.
