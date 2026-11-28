@@ -92,8 +92,8 @@ theorem program : ProgramClaim
 #guard_msgs in
 #check_claim program : ProgramClaim
 
-/-! List cells reached twice are refused: the lists of lengths `1, …, n` sharing their tails
-are `n` cells, but `n * (n + 1) / 2` children. -/
+/-! Lists may share their tails: the lists of lengths `1, …, n` sharing their tails are `n`
+cells and `n * (n + 1) / 2` children, read in time polynomial in the term. -/
 
 def suffixes (n : Nat) : Expr := Id.run do
   let leaf := mkApp (mkConst ``Tree.leaf) (listExpr byteTy [])
@@ -106,7 +106,7 @@ def suffixes (n : Nat) : Expr := Id.run do
   return mkApp (mkConst ``Tree.node) (listExpr treeTy siblings.toList)
 
 #guard match readDag (suffixes 2) with
-  | .error e => e == "a list cell is shared"
-  | .ok _ => false
+  | .ok g => g.nodes.size == 4 && g.leaves == 3
+  | .error _ => false
 
 end ConcreteTest.Shapes

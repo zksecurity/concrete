@@ -12,8 +12,8 @@ with `W` written out: a *witness term*, built only from
 * bytes `BitVec.ofNat 8 n` with `8` and `n < 256` raw literals,
 
 or, for a number, a numeral. Identical subterms may be the same object, so a tree with
-exponentially many leaves can be a small term. `extract` reads the term back as a `Dag` in time
-linear in the number of distinct objects; `witness%` builds such a term from a tree computed by
+exponentially many leaves can be a small term. `extract` reads the term back as a `Dag`,
+visiting each tree object once, so in time polynomial in the number of distinct objects; `witness%` builds such a term from a tree computed by
 compiled code, and `concrete_tree` proves its digest with one evaluation per distinct node.
 -/
 
@@ -84,21 +84,17 @@ def Dag.leaves (g : Dag) : Nat := Id.run do
 private structure ReadState where
   byAddr : Std.HashMap USize Nat := {}
   byNode : Std.HashMap Node Nat := {}
-  cells : Std.HashSet USize := {}
   dag : Dag := {}
 
-/-- The elements of a list term at type `ty`. Every cell must be reached once only: a shared
-tail would be read again for each list containing it. -/
-private partial def readList (ty : Expr) (e : Expr) : StateT ReadState (Except String) (List Expr) := do
-  let e := e.consumeMData
-  match e with
+/-- The elements of a list term at type `ty`. Lists may share tails, as Lean shares equal
+subterms of a stored proof; a shared tail is read again for each list containing it, which costs
+at most the number of tree objects times the number of cells. -/
+private partial def readList (ty : Expr) (e : Expr) : Except String (List Expr) :=
+  match e.consumeMData with
   | .app (.const ``List.nil [.zero]) t =>
-    if t == ty then return [] else throw "a list has the wrong type"
+    if t == ty then pure [] else throw "a list has the wrong type"
   | .app (.app (.app (.const ``List.cons [.zero]) t) x) xs =>
-    unless t == ty do throw "a list has the wrong type"
-    if (← get).cells.contains (addr e) then throw "a list cell is shared"
-    modify fun s => { s with cells := s.cells.insert (addr e) }
-    return x :: (← readList ty xs)
+    if t == ty then (x :: ·) <$> readList ty xs else throw "a list has the wrong type"
   | _ => throw "not a list"
 
 private partial def readTree (e : Expr) : StateT ReadState (Except String) Nat := do

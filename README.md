@@ -67,7 +67,8 @@ It returns the witness. By collision resistance, `D` determines it.
 
 Equal subtrees can be one shared term, so a tree with `2 ^ 128` leaves fits in a few hundred
 objects. `witness%` builds such a term and `concrete_tree` proves its digest with one hash per
-distinct subtree. The check reads it back as a `Dag` in time linear in the term.
+distinct subtree. The check reads it back as a `Dag`, visiting each object of the term once, in
+time polynomial in the term.
 
 ```lean
 def doubleShared : Nat → Tree

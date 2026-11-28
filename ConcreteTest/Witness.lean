@@ -33,6 +33,16 @@ theorem pair : AnyTree
 #guard_msgs in
 #check_claim pair : AnyTree
 
+/-- Lean shares equal subterms of a stored proof, so the two byte lists share their tail `[3]`
+even though `witness%` built them separately. -/
+theorem sharedSuffix : AnyTree
+    85948924031531406685760263748289539121901040554181083890897847780523965093481 :=
+  ⟨witness% .node [.leaf [1, 3], .leaf [2, 3]], trivial, by concrete_tree⟩
+
+/-- info: accepted: `ConcreteTest.Witness.sharedSuffix` commits to 85948924031531406685760263748289539121901040554181083890897847780523965093481 (SHA3-256 6916134bb4cd2c161b852a5bf8d3c88a629ee7a603752ef8aaa191a0f85d05be); witness of 3 distinct nodes, 2 leaves, digest 85948924031531406685760263748289539121901040554181083890897847780523965093481 -/
+#guard_msgs in
+#check_claim sharedSuffix : AnyTree
+
 /-- The same digest proved by the kernel evaluating the digest. -/
 example : ConcreteTree (.node [.leaf [1], .leaf [1]])
     73194352349212565943320758969668268169960885513330737107680950073938759667596 := by
