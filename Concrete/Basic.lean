@@ -9,10 +9,11 @@ import Concrete.Tree
   concrete when its children are, and its digest is computed from theirs, so a part with a
   proved digest is not hashed again.
 
-A statement says that a value was computed when it appears in a theorem's type with `D`
-written as a numeral, which `Concrete.Check` verifies. A proof cannot then cover several
-candidate values without saying which one: two candidates with the same digest would be a
-SHA3-256 collision (`ConcreteTree.binding`).
+In a claim, a theorem whose type is `claim D` with `D` written as a numeral (checked by
+`Concrete.Check`), these say that every distinct hash input of the witness was evaluated in
+some build, for a claim whose property does not refer to hashing (see the README). A proof
+cannot cover several candidate values without saying which one: two candidates with the same
+digest would be a SHA3-256 collision (`ConcreteTree.binding`).
 -/
 
 namespace Concrete
@@ -29,10 +30,23 @@ theorem ConcreteTree.binding {t t' : Tree} {D : Nat} (h : ConcreteTree t D)
     (h' : ConcreteTree t' D) : t = t' ∨ CollidesIn t.inputs t'.inputs :=
   Tree.digest_located t t' (h.trans h'.symm)
 
-/-- A node is concrete with the digest computed from its children's digests. -/
+/-- Each tree has the digest at the same position. -/
+inductive AllConcrete : List Tree → List Nat → Prop
+  | nil : AllConcrete [] []
+  | cons {t : Tree} {ts : List Tree} {d : Nat} {ds : List Nat} :
+      ConcreteTree t d → AllConcrete ts ds → AllConcrete (t :: ts) (d :: ds)
+
+theorem AllConcrete.map_digest {cs : List Tree} {ds : List Nat} (h : AllConcrete cs ds) :
+    cs.map Tree.digest = ds := by
+  induction h with
+  | nil => rfl
+  | cons ht _ ih => rw [List.map_cons, ht, ih]
+
+/-- A node is concrete with the digest computed from its children's digests. For example
+`ConcreteTree.node (.cons ha (.cons hb .nil)) (by decide +kernel)`. -/
 theorem ConcreteTree.node {cs : List Tree} {ds : List Nat} {D : Nat}
-    (h : cs.map Tree.digest = ds) (hd : nodeDigest ds = D) : ConcreteTree (.node cs) D := by
-  rw [ConcreteTree, Tree.digest_node, h, hd]
+    (h : AllConcrete cs ds) (hd : nodeDigest ds = D) : ConcreteTree (.node cs) D := by
+  rw [ConcreteTree, Tree.digest_node, h.map_digest, hd]
 
 /-! ## Numbers -/
 
@@ -53,6 +67,19 @@ inputs hashed. -/
 theorem ConcreteNat.binding {n n' D : Nat} (h : ConcreteNat n D) (h' : ConcreteNat n' D) :
     n = n' ∨ CollidesIn (Tree.ofNat n).inputs (Tree.ofNat n').inputs :=
   (ConcreteTree.binding h h').imp (fun e => Tree.ofNat_injective e) id
+
+/-! ## Claims
+
+A claim fixed by a verifier usually has one of these forms. `P` must not refer to digests or
+hashing: the claim `∃ m, ConcreteNat m D ∧ ∀ y, ConcreteNat y D → m ≤ y` (the least number with
+digest `D`) is provable from any number with digest `D`, while its witness is unknown
+(`ConcreteTest.Limits`). -/
+
+/-- Some number with property `P` has digest `D`. -/
+def ClaimNat (P : Nat → Prop) (D : Nat) : Prop := ∃ n, P n ∧ ConcreteNat n D
+
+/-- Some tree with property `P` has digest `D`. -/
+def ClaimTree (P : Tree → Prop) (D : Nat) : Prop := ∃ t, P t ∧ ConcreteTree t D
 
 end Concrete
 
@@ -80,7 +107,7 @@ instance {c : Tree} {cs : List Tree} [hc : Concrete c] [hcs : All cs] : All (c :
 /-- A node is concrete when its children are. Low priority, so that a declared instance for a
 particular node is used instead of recomputing its digest. -/
 instance (priority := low) {cs : List Tree} [h : All cs] : Concrete (.node cs) :=
-  ⟨nodeDigest h.digests, ConcreteTree.node h.concrete rfl⟩
+  ⟨nodeDigest h.digests, by rw [ConcreteTree, Tree.digest_node, h.concrete]⟩
 
 /-- A leaf is concrete; its digest is computed. Low priority, like the node instance. -/
 instance (priority := low) {bs : List Byte} : Concrete (.leaf bs) := ⟨(Tree.leaf bs).digest, rfl⟩
