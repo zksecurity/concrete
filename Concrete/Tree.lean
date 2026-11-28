@@ -168,21 +168,43 @@ end
 
 /-! ## Composition -/
 
-/-- Digests as one number, 32 bytes each, first lowest. -/
+/-- Digests as one number, 32 bytes each, first lowest. Each is taken modulo `2 ^ 256`, as its
+32 bytes are. -/
 def packNats : List Nat → Nat
   | [] => 0
-  | d :: ds => d + 2 ^ 256 * packNats ds
+  | d :: ds => d % 2 ^ 256 + 2 ^ 256 * packNats ds
 
-/-- The digest of a node whose children have the digests `ds`. -/
+/-- The digest of a node whose children have the digests `ds`: SHA3-256 of `0x01` and the 32
+little-endian bytes of each (`nodeDigest_eq`). A number of `2 ^ 256` or more stands for its low
+32 bytes, which a digest never is. -/
 def nodeDigest (ds : List Nat) : Nat :=
   Sha3.hash (1 + 32 * ds.length) (1 + 256 * packNats ds) % 2 ^ 256
+
+theorem nodeDigest_eq (ds : List Nat) :
+    nodeDigest ds = sha3 (Tag.node :: ds.flatMap (leBytes 32)) := by
+  have spec : ∀ ds : List Nat, (ds.flatMap (leBytes 32)).length = 32 * ds.length ∧
+      leValue (ds.flatMap (leBytes 32)) = packNats ds := by
+    intro ds
+    induction ds with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons d ds ih =>
+      rw [List.flatMap_cons, List.length_append, length_leBytes, leValue_append, length_leBytes,
+        leValue_leBytes_mod, ih.1, ih.2, packNats, List.length_cons]
+      exact ⟨by omega, by rw [show (256 : Nat) ^ 32 = 2 ^ 256 by decide]⟩
+  obtain ⟨hl, hv⟩ := spec ds
+  rw [nodeDigest, sha3, List.length_cons, hl]
+  change _ = Sha3.hash _ (Tag.node.toNat + 256 * leValue (ds.flatMap (leBytes 32))) % _
+  rw [hv]
+  congr 2
+  omega
 
 theorem Tree.digest_node (cs : List Tree) :
     (Tree.node cs).digest = nodeDigest (cs.map Tree.digest) := by
   have h : Tree.packDigests cs = packNats (cs.map Tree.digest) := by
     induction cs with
     | nil => rfl
-    | cons c cs ih => rw [Tree.packDigests, ih]; rfl
+    | cons c cs ih => rw [Tree.packDigests, ih, List.map_cons, packNats,
+        Nat.mod_eq_of_lt (Tree.digest_lt c)]
   rw [Tree.digest, nodeDigest, h, List.length_map]
 
 end Concrete

@@ -22,18 +22,17 @@ theorem length_leBytes (k n : Nat) : (leBytes k n).length = k := by
   | zero => rfl
   | succ k ih => simp [leBytes, ih]
 
-theorem leValue_leBytes {k n : Nat} (h : n < 256 ^ k) : leValue (leBytes k n) = n := by
+/-- The `k` low bytes of `n` read back give `n` modulo `256 ^ k`. -/
+theorem leValue_leBytes_mod (k n : Nat) : leValue (leBytes k n) = n % 256 ^ k := by
   induction k generalizing n with
-  | zero =>
-    have : n = 0 := Nat.lt_one_iff.mp h
-    subst n
-    rfl
+  | zero => simp [leBytes, leValue, Nat.mod_one]
   | succ k ih =>
-    have hdiv : n / 256 < 256 ^ k :=
-      (Nat.div_lt_iff_lt_mul (by decide)).2 (by simpa only [Nat.pow_succ] using h)
-    change (BitVec.ofNat 8 n).toNat + 256 * leValue (leBytes k (n / 256)) = n
-    rw [BitVec.toNat_ofNat, ih hdiv]
-    exact Nat.mod_add_div n 256
+    change (BitVec.ofNat 8 n).toNat + 256 * leValue (leBytes k (n / 256)) = _
+    rw [BitVec.toNat_ofNat, ih, show (2 : Nat) ^ 8 = 256 from rfl, Nat.pow_succ,
+      Nat.mul_comm (256 ^ k) 256, Nat.mod_mul]
+
+theorem leValue_leBytes {k n : Nat} (h : n < 256 ^ k) : leValue (leBytes k n) = n := by
+  rw [leValue_leBytes_mod, Nat.mod_eq_of_lt h]
 
 theorem leBytes_leValue (bs : List Byte) : leBytes bs.length (leValue bs) = bs := by
   induction bs with
