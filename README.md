@@ -1,4 +1,6 @@
-# concrete
+<p align="center">
+  <img src="assets/logo.svg" alt="Concrete" width="300">
+</p>
 
 Commit to a concrete number or tree in a Lean theorem, and read it back from the proof.
 
