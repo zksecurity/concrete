@@ -1,7 +1,7 @@
 # concrete
 
 Lean statements that a number or a tree was evaluated in a build, enforced by the Lean kernel
-plus one check on a theorem's type. No dependencies beyond core Lean.
+plus one check on a theorem's type, which also reads back the witness. Tracks Mathlib `master`.
 
 ## Statements
 
@@ -26,48 +26,64 @@ the verifier and `D` is a numeral:
 
 ```lean
 def FactorClaim : Nat → Prop := ClaimNat HasFactor   -- ∃ n, HasFactor n ∧ ConcreteNat n D
-theorem factor : FactorClaim 2588…7409 := ⟨1000003, by unfold HasFactor; decide, by decide +kernel⟩
+theorem factor : FactorClaim 2588…7409 := ⟨1000003, by unfold HasFactor; decide, by decide +kernel⟩  -- witness 1000003
 #check_claim factor : FactorClaim
 ```
 
 `Concrete.Check.check` accepts it when the type is exactly `FactorClaim` applied to a numeral
-below `2 ^ 256` and the proof uses only `propext`, `Classical.choice` and `Quot.sound`.
+below `2 ^ 256`, the proof uses only `propext`, `Classical.choice` and `Quot.sound`, and, as
+the claim is existential, the proof is `Exists.intro` with the witness written out. It returns
+the witness.
+
+## Witnesses
+
+A tree witness is a term built only from `Tree.leaf`, `Tree.node`, list constructors and bytes
+`BitVec.ofNat 8 n`; a number witness is a numeral. Identical subtrees can be one object, so a
+tree with `2 ^ 128` leaves can be a term of a few hundred objects. The check reads it back as a
+`Dag`, one node per distinct subtree, in time linear in the number of objects.
+
+```lean
+def doubleShared : Nat → Tree
+  | 0 => .leaf [7]
+  | n + 1 => let t := doubleShared n; .node [t, .leaf [n.toUInt8.toBitVec], t]
+
+theorem big : AnyTree 3876…8711 := ⟨witness% doubleShared 128, trivial, by concrete_tree⟩
+-- accepted: … witness of 256 distinct nodes, 680564733841876926926749214863536422911 leaves
+```
+
+`witness% t` evaluates `t` with compiled code and builds the term, one object per distinct
+subtree. `concrete_tree` proves its digest with one hash per distinct subtree. Kernel time for
+the example: about 0.5 s; `leanchecker` and `nanoda` replay it in about a second.
 
 ## What an accepted claim shows
 
-Every distinct hash input of the witness was evaluated in some build, so someone knew the
-witness, provided:
-
-- **The property does not refer to hashing.** Use `ClaimNat P` or `ClaimTree P` with `P` free of
-  digests. A claim such as "the least number with digest `D`" is provable from any number with
-  digest `D`, while its witness is unknown.
-- **The verifier fixes the whole claim,** including how values become trees. An encoding that
-  cannot be inverted efficiently would let someone commit to an encoded value without knowing it.
-- **SHA3-256 is collision resistant, and no feasible proof uses the structure of Keccak-f** to
-  show `ConcreteTree t D` for a tree whose hash inputs were not evaluated.
+For an existential claim, the witness itself: it is in the proof, and the check returns it. `D`
+is its digest, so two accepted claims with the same `D` have the same witness unless SHA3-256 has
+a collision (`ConcreteTree.binding`). A claim that names its tree, such as
+`ConcreteTree (doubleTree 40) D`, has no hidden witness: the tree is in the claim.
 
 It does not show:
 
-- **Who evaluated it.** An accepted theorem can be reused: a new claim about the same witness
-  can be proved from it without hashing anything.
-- **That the expanded tree was built.** Identical subtrees are hashed once, so a tree with
-  `2 ^ 40` leaves can have a digest computed from 41 hashes.
+- **Who computed the witness.** It is public; anyone can restate it in a new claim.
+- **Witnesses below the first `∃`.** Only `Exists.intro` at the head of the proof is read. The
+  verifier should use claims of the form `∃ x, P x ∧ ConcreteTree (enc x) D`, as `ClaimNat` and
+  `ClaimTree` are, and fix all of `claim`.
 
 Why a numeral: no proposition can force knowledge of a value, since if `a` and `b` satisfy it so
-does `if hardBit then a else b`, without evaluating `hardBit`. With a numeral digest in the
-statement, covering both would need `a` and `b` to have the same digest, a SHA3-256 collision
-(`ConcreteTree.binding`).
+does `if hardBit then a else b`. The written witness rules this out for the witness, and the
+numeral rules it out for `D`.
 
-`ConcreteTest.Limits` checks each of these cases.
+`ConcreteTest.Limits` and `ConcreteTest.Witness` check these cases.
 
 ## Checking untrusted claims
 
 `#check_claim` runs in the claimant's Lean process, so it is only meaningful when the imports are
 trusted. For an untrusted submission, replay it through the kernel with standard tooling
 (`leanchecker --fresh`, or a comparator), then run `check` on the replayed theorem with the
-claim constant taken from the verifier's own environment. The digest is read from the type; the
-axioms are collected from the proofs, and must be collected where the submission's declarations
-were replayed, not from summaries stored in its files.
+claim constant taken from the verifier's own environment. The digest is read from the type
+and the witness from the replayed proof; the axioms are collected from the proofs, and must be
+collected where the submission's declarations were replayed, not from summaries stored in its
+files.
 
 ## Composing
 
@@ -87,7 +103,7 @@ does the same.
 
 ## Cost
 
-Kernel time with Lean 4.32.2: about 7 ms per small leaf (one SHA3 permutation), and about
+Kernel time with Lean 4.37.0-rc1: about 7 ms per small leaf (one SHA3 permutation), and about
 1.5 ms per child in a node (32 bytes of a 136-byte block). An application chooses how much goes
 in one leaf.
 
@@ -99,9 +115,10 @@ in one leaf.
 - `Concrete/Basic.lean`: `ConcreteTree`, `ConcreteNat`, `ClaimNat`, `ClaimTree`, the `Concrete`
   class.
 - `Concrete/Hex.lean`: digests in SHA3 hexadecimal notation.
-- `Concrete/Check.lean`: the numeral check.
+- `Concrete/Witness.lean`: witness terms, `Dag`, `witness%`, `concrete_tree`.
+- `Concrete/Check.lean`: the check and extraction.
 - `ConcreteTest/`: known answers, claims and composition (`Basic`), fixed digests (`Vectors`),
-  and the limits above (`Limits`).
+  the limits above (`Limits`), and witnesses (`Witness`).
 
 Build: `lake build Concrete ConcreteTest`.
 
