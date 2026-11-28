@@ -38,6 +38,18 @@ example : ConcreteTree (.node [.leaf [1], .leaf [1]])
     73194352349212565943320758969668268169960885513330737107680950073938759667596 := by
   decide +kernel
 
+/-- `t` annotated with metadata, which carries no meaning. -/
+elab "tagged% " t:term : term => do
+  return .mdata (Lean.KVMap.empty.insert `tag (.ofNat 1)) (← Lean.Elab.Term.elabTerm t none)
+
+theorem taggedPair : AnyTree
+    73194352349212565943320758969668268169960885513330737107680950073938759667596 :=
+  ⟨tagged% (witness% .node [.leaf [1], tagged% (witness% .leaf [1])]), trivial, by concrete_tree⟩
+
+/-- info: accepted: `ConcreteTest.Witness.taggedPair` commits to 73194352349212565943320758969668268169960885513330737107680950073938759667596 (SHA3-256 8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1); witness of 2 distinct nodes, 2 leaves, digest 73194352349212565943320758969668268169960885513330737107680950073938759667596 -/
+#guard_msgs in
+#check_claim taggedPair : AnyTree
+
 /-! Rejected: the witness is not written out. -/
 
 def doubleTree : Nat → Tree

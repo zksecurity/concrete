@@ -98,7 +98,7 @@ def shape (ty d : Expr) : MetaM Shape := do
 /-- The witness of a proof of an existential: `Exists.intro α p W h` with `W` a numeral or a
 witness term. -/
 def extract (value : Expr) : Except String Extracted :=
-  match value with
+  match value.consumeMData with
   | .app (.app (.app (.app (.const ``Exists.intro [.succ .zero]) α) _) w) _ =>
     if α == mkConst ``Nat then
       match numeral? w with

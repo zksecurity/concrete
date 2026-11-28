@@ -41,7 +41,8 @@ def listExpr (ty : Expr) (xs : List Expr) : Expr :=
   xs.foldr (fun x l => mkApp3 (mkConst ``List.cons [.zero]) ty x l)
     (mkApp (mkConst ``List.nil [.zero]) ty)
 
-def byte? : Expr → Option Byte
+def byte? (e : Expr) : Option Byte :=
+  match e.consumeMData with
   | .app (.app (.const ``BitVec.ofNat []) (.lit (.natVal 8))) (.lit (.natVal n)) =>
     if n < 256 then some (BitVec.ofNat 8 n) else none
   | _ => none
@@ -89,6 +90,7 @@ private structure ReadState where
 /-- The elements of a list term at type `ty`. Every cell must be reached once only: a shared
 tail would be read again for each list containing it. -/
 private partial def readList (ty : Expr) (e : Expr) : StateT ReadState (Except String) (List Expr) := do
+  let e := e.consumeMData
   match e with
   | .app (.const ``List.nil [.zero]) t =>
     if t == ty then return [] else throw "a list has the wrong type"
@@ -101,7 +103,7 @@ private partial def readList (ty : Expr) (e : Expr) : StateT ReadState (Except S
 
 private partial def readTree (e : Expr) : StateT ReadState (Except String) Nat := do
   if let some i := (← get).byAddr[addr e]? then return i
-  let x ← match e with
+  let x ← match e.consumeMData with
     | .app (.const ``Concrete.Tree.leaf []) bs =>
       let xs ← readList byteTy bs
       let some bytes := xs.mapM byte? | throw "a byte is not `BitVec.ofNat 8 n`"
@@ -177,7 +179,7 @@ elab "witness% " t:term : term => do
 
 private partial def prove (e : Expr) : StateT (Std.HashMap USize (Nat × Expr)) MetaM (Nat × Expr) := do
   if let some r := (← get)[addr e]? then return r
-  let r ← match e with
+  let r ← match e.consumeMData with
     | .app (.const ``Concrete.Tree.leaf []) bs => do
       let some xs := list? byteTy bs | throwError "a leaf is not a list of bytes"
       let some bytes := xs.mapM byte? | throwError "a byte is not `BitVec.ofNat 8 n`"
@@ -195,7 +197,7 @@ where
   /-- Digests of a list of trees, the list of their numerals, and `AllConcrete`. -/
   proveList (l : Expr) : StateT (Std.HashMap USize (Nat × Expr)) MetaM (List Nat × Expr × Expr) := do
     let natTy := mkConst ``Nat
-    match l with
+    match l.consumeMData with
     | .app (.const ``List.nil [.zero]) _ =>
       return ([], mkApp (mkConst ``List.nil [.zero]) natTy, mkConst ``AllConcrete.nil)
     | .app (.app (.app (.const ``List.cons [.zero]) _) x) xs =>
