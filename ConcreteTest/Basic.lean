@@ -25,11 +25,14 @@ def HasFactor (m : Nat) : Prop := 1 < m ∧ m < 1000003 * 999983 ∧ (1000003 * 
 /-- A proper factor with digest `D`. -/
 def FactorClaim : Nat → Prop := ClaimNat HasFactor
 
+theorem factor_digest : ConcreteNat 1000003
+    25882247542220463630622755675140761843051357254717402168318829457893460797409 := by decide +kernel
+
 theorem factor : FactorClaim
     25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
-  ⟨1000003, by unfold HasFactor; decide, by decide +kernel⟩
+  ⟨1000003, by unfold HasFactor; decide, factor_digest⟩
 
-/-- info: accepted: `ConcreteTest.factor` commits to 25882247542220463630622755675140761843051357254717402168318829457893460797409 (SHA3-256 e1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839) -/
+/-- info: accepted: `ConcreteTest.factor` commits to 25882247542220463630622755675140761843051357254717402168318829457893460797409 (SHA3-256 e1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839); witness 1000003 -/
 #guard_msgs in
 #check_claim factor : FactorClaim
 
