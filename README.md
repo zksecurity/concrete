@@ -2,7 +2,32 @@
   <img src="assets/logo.svg" alt="Concrete" width="300">
 </p>
 
-Commit to a concrete number or tree in a Lean theorem, and read it back from the proof.
+State in Lean that a concrete value was computed, and read it back from the proof.
+
+## The problem
+
+A Lean theorem `∃ p, Solves p` says a solution exists. It does not say anyone produced one. The
+proof may never name `p`: it can use classical reasoning, or cover candidates without saying
+which one works, as in `if hardBit then a else b` where `hardBit` is too costly to evaluate.
+No proposition can rule this out, because if `a` and `b` both satisfy it, so does that `if`.
+
+So a theorem cannot certify "this build computed a concrete program that solves the problem",
+and a verifier cannot get the program out of an accepted proof.
+
+## The fix
+
+Put a SHA3-256 digest `D` in the statement, as a numeral, and require the proof to write the
+witness out:
+
+```lean
+def SolvesClaim : Nat → Prop := ClaimTree fun t => Solves (decode t)
+theorem solved : SolvesClaim 1234…5678 := ⟨witness% myProgram, proof, by concrete_tree⟩  -- D, a numeral
+```
+
+The check (`Concrete.Check.check`) accepts the theorem only if the witness is written in the
+proof, and hands it back to the verifier. `D` names that witness: two different witnesses with
+the same `D` would be a SHA3-256 collision. Trees with exponentially many leaves work too, as
+long as repeated subtrees are shared.
 
 ## Trees and digests
 
