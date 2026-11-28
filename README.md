@@ -1,7 +1,7 @@
 # concrete
 
 Lean statements that a number or a tree was evaluated in a build, enforced by the Lean kernel
-plus one check on a theorem's type, which also reads back the witness. Tracks Mathlib `master`.
+plus one check on a theorem's type, which also reads back the witness. Tracks Mathlib `master`; SHA3-256 is proved against wychelean's FIPS 202 specification.
 
 ## Statements
 
@@ -129,6 +129,7 @@ the number of distinct nodes for bounded arity and leaf length. The leaf count p
 - `Concrete/Basic.lean`: `ConcreteTree`, `ConcreteNat`, `ClaimNat`, `ClaimTree`, the `Concrete`
   class.
 - `Concrete/Hex.lean`: digests in SHA3 hexadecimal notation.
+- `Concrete/Spec.lean`, `Concrete/Sha3Spec/`: `sha3_eq_spec`, the packed SHA3 against FIPS 202.
 - `Concrete/Witness.lean`: witness terms, `Dag`, `witness%`, `concrete_tree`.
 - `Concrete/Check.lean`: the check and extraction.
 - `ConcreteTest/`: known answers, claims and composition (`Basic`), fixed digests (`Vectors`),
@@ -136,4 +137,6 @@ the number of distinct nodes for bounded arity and leaf length. The leaf count p
 
 Build: `lake build Concrete ConcreteTest`.
 
-The SHA3 implementation is checked against known answers, not proved equal to a specification.
+`sha3`, which the kernel evaluates, is proved equal to SHA3-256 as specified in FIPS 202
+(wychelean): `Concrete.sha3_eq_spec`, with the standard axioms only. Proofs keep using
+`decide +kernel` on the packed implementation.
