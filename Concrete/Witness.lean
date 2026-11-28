@@ -59,7 +59,7 @@ partial def list? (ty : Expr) : Expr → Option (List Expr)
 inductive Node where
   | leaf (bytes : List Byte)
   | node (children : Array Nat)
-  deriving Inhabited
+  deriving Inhabited, BEq, Hashable
 
 /-- A tree with each distinct subtree stored once. The root is the last node. -/
 structure Dag where
@@ -82,60 +82,83 @@ def Dag.leaves (g : Dag) : Nat := Id.run do
 
 private structure ReadState where
   byAddr : Std.HashMap USize Nat := {}
-  byDigest : Std.HashMap Nat Nat := {}
+  byNode : Std.HashMap Node Nat := {}
+  cells : Std.HashSet USize := {}
   dag : Dag := {}
 
-/-- Add a node with its digest, unless a node with that digest is present. -/
-private def ReadState.add (s : ReadState) (x : Node) (d : Nat) : Nat × ReadState :=
-  match s.byDigest[d]? with
-  | some i => (i, s)
-  | none =>
-    let i := s.dag.nodes.size
-    (i, { s with byDigest := s.byDigest.insert d i,
-                 dag := { nodes := s.dag.nodes.push x, digests := s.dag.digests.push d } })
+/-- The elements of a list term at type `ty`. Every cell must be reached once only: a shared
+tail would be read again for each list containing it. -/
+private partial def readList (ty : Expr) (e : Expr) : StateT ReadState (Except String) (List Expr) := do
+  match e with
+  | .app (.const ``List.nil [.zero]) t =>
+    if t == ty then return [] else throw "a list has the wrong type"
+  | .app (.app (.app (.const ``List.cons [.zero]) t) x) xs =>
+    unless t == ty do throw "a list has the wrong type"
+    if (← get).cells.contains (addr e) then throw "a list cell is shared"
+    modify fun s => { s with cells := s.cells.insert (addr e) }
+    return x :: (← readList ty xs)
+  | _ => throw "not a list"
 
 private partial def readTree (e : Expr) : StateT ReadState (Except String) Nat := do
   if let some i := (← get).byAddr[addr e]? then return i
-  let (x, d) ← match e with
+  let x ← match e with
     | .app (.const ``Concrete.Tree.leaf []) bs =>
-      let some xs := list? byteTy bs | throw "a leaf is not a list of bytes"
+      let xs ← readList byteTy bs
       let some bytes := xs.mapM byte? | throw "a byte is not `BitVec.ofNat 8 n`"
-      pure (Node.leaf bytes, (Tree.leaf bytes).digest)
+      pure (Node.leaf bytes)
     | .app (.const ``Concrete.Tree.node []) cs =>
-      let some xs := list? treeTy cs | throw "the children are not a list of trees"
-      let is ← xs.mapM readTree
-      let s ← get
-      pure (Node.node is.toArray, nodeDigest (is.map (s.dag.digests[·]!)))
+      pure (Node.node (← (← readList treeTy cs).mapM readTree).toArray)
     | _ => throw s!"not a witness term: {e}"
-  let i ← modifyGet (·.add x d)
+  let s ← get
+  let i ← match s.byNode[x]? with
+    | some i => pure i
+    | none =>
+      let d := match x with
+        | .leaf bs => (Tree.leaf bs).digest
+        | .node cs => nodeDigest (cs.toList.map (s.dag.digests[·]!))
+      let i := s.dag.nodes.size
+      set { s with byNode := s.byNode.insert x i,
+                   dag := { nodes := s.dag.nodes.push x, digests := s.dag.digests.push d } }
+      pure i
   modify fun s => { s with byAddr := s.byAddr.insert (addr e) i }
   return i
 
-/-- Read a witness term as a `Dag`, merging subtrees with equal digests. -/
+/-- Read a witness term as a `Dag`, merging equal subtrees and computing every digest. -/
 def readDag (e : Expr) : Except String Dag :=
   (·.2.dag) <$> (readTree e).run {}
 
 /-! ## Building witness terms -/
 
 private structure BuildState where
-  byAddr : Std.HashMap USize (Nat × Expr) := {}
-  byDigest : Std.HashMap Nat Expr := {}
+  byAddr : Std.HashMap USize Nat := {}
+  byNode : Std.HashMap Node Nat := {}
+  /-- The digest and term of each distinct subtree. -/
+  terms : Array (Nat × Expr) := #[]
 
-private partial def build (t : Tree) : StateM BuildState (Nat × Expr) := do
-  if let some r := (← get).byAddr[addr t]? then return r
-  let (d, e) ← match t with
-    | .leaf bs => pure (t.digest, mkApp (mkConst ``Concrete.Tree.leaf) (listExpr byteTy (bs.map byteExpr)))
-    | .node cs => do
-      let rs ← cs.mapM build
-      pure (nodeDigest (rs.map (·.1)),
-        mkApp (mkConst ``Concrete.Tree.node) (listExpr treeTy (rs.map (·.2))))
-  let e := (← get).byDigest[d]?.getD e
-  modify fun s => { byAddr := s.byAddr.insert (addr t) (d, e), byDigest := s.byDigest.insert d e }
-  return (d, e)
+private partial def build (t : Tree) : StateM BuildState Nat := do
+  if let some i := (← get).byAddr[addr t]? then return i
+  let x ← match t with
+    | .leaf bs => pure (Node.leaf bs)
+    | .node cs => do pure (Node.node (← cs.mapM build).toArray)
+  let s ← get
+  let i ← match s.byNode[x]? with
+    | some i => pure i
+    | none =>
+      let r := match x with
+        | .leaf bs => ((Tree.leaf bs).digest,
+            mkApp (mkConst ``Concrete.Tree.leaf) (listExpr byteTy (bs.map byteExpr)))
+        | .node cs => (nodeDigest (cs.toList.map (s.terms[·]!.1)),
+            mkApp (mkConst ``Concrete.Tree.node) (listExpr treeTy (cs.toList.map (s.terms[·]!.2))))
+      set { s with byNode := s.byNode.insert x s.terms.size, terms := s.terms.push r }
+      pure s.terms.size
+  modify fun s => { s with byAddr := s.byAddr.insert (addr t) i }
+  return i
 
 /-- A witness term for `t`, with one object per distinct subtree. Subtrees are visited once
 per object of `t`, so `t` should share its repeated subtrees. -/
-def toWitness (t : Tree) : Expr := ((build t).run' {}).2
+def toWitness (t : Tree) : Expr :=
+  let (i, s) := (build t).run {}
+  s.terms[i]!.2
 
 private unsafe def evalTreeImpl (e : Expr) : MetaM Tree := evalExpr Tree treeTy e
 
