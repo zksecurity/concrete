@@ -27,5 +27,8 @@ jobs:
           fi
       - name: Replay with leanchecker
         run: |
-          mods=$(git ls-files 'Concrete/*.lean' 'ConcreteTest/*.lean' | sed 's/\.lean$//; s#/#.#g')
-          lake env "$(dirname "$(elan which lean)")/leanchecker" $mods
+          # One module per run: the v4.36.0 leanchecker crashes on some sets of several modules.
+          checker="$(dirname "$(elan which lean)")/leanchecker"
+          for m in $(git ls-files 'Concrete/*.lean' 'ConcreteTest/*.lean' | sed 's/\.lean$//; s#/#.#g'); do
+            lake env "$checker" "$m"
+          done
