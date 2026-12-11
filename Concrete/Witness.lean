@@ -11,14 +11,14 @@ with `W` written out: a *witness term*, built only from
 * `List.nil.{0}` and `List.cons.{0}` at the types `Concrete.Tree` and `Concrete.Byte`,
 * bytes `BitVec.ofNat 8 n` with `8` and `n < 256` raw literals,
 * *named witnesses*: constants `n : Tree` without universe parameters whose definition is itself
-  a witness term. `concrete_witness n` proves `n.digest : n.digest? = some D` once, so later
-  proofs reuse the digest instead of hashing `n` again.
+  a witness term, read from that definition.
 
 Identical subterms may be the same object, so a tree with exponentially many leaves can be a small
-term. `readDag` reads a witness term as a `Dag`, reading each object and each named witness once,
-so in time polynomial in the number of distinct objects. `witness%` builds a witness term from a
-tree computed by compiled code, and `concrete_tree` proves digests with one hash evaluation per
-distinct node.
+term. `readDag` reads a witness term as a `Dag` in time polynomial in its number of objects.
+`witness%` builds a witness term from a tree computed by compiled code. `concrete_tree` proves
+digests, hashing each distinct object once. `concrete_witness n` caches the digest of a named
+witness as the theorem `n.digest`, which `concrete_tree` then uses instead of hashing `n` again;
+whether `n` reads back as a witness is checked by `Concrete.Check`, not here.
 -/
 
 namespace Concrete.Witness
@@ -91,6 +91,11 @@ exponentially long, so only small terms are printed. -/
 def shown (e : Expr) : MessageData :=
   if fitsIn 1000 e then indentExpr e else m!" (too large to print)"
 
+/-- A digest as a hexadecimal numeral of 64 digits, for messages. -/
+def hexDigest (d : Nat) : String :=
+  let ds := Nat.toDigits 16 d
+  "0x" ++ String.ofList (List.replicate (64 - ds.length) '0' ++ ds)
+
 /-! ## Directed acyclic graphs -/
 
 /-- A node of a `Dag`; children are indices of earlier nodes. -/
@@ -99,13 +104,12 @@ inductive Node where
   | node (children : Array Nat)
   deriving Inhabited, BEq, Hashable
 
-/-- A tree with each distinct subtree stored once. The root is the last node. -/
+/-- A tree with each distinct subtree stored once. -/
 structure Dag where
   nodes : Array Node := #[]
   digests : Array Nat := #[]
+  root : Nat := 0
   deriving Inhabited
-
-def Dag.root (g : Dag) : Nat := g.nodes.size - 1
 
 def Dag.digest (g : Dag) : Nat := g.digests[g.root]!
 
@@ -160,7 +164,7 @@ where
 /-- Read a witness term as a `Dag`, merging equal subtrees, reading named witnesses from their
 definitions, and computing every digest. -/
 def readDag (env : Environment) (e : Expr) : Except String Dag :=
-  (·.2.dag) <$> (readTree env e).run {}
+  (fun (i, s) => { s.dag with root := i }) <$> (readTree env e).run {}
 
 /-! ## Building witness terms -/
 
@@ -281,8 +285,8 @@ elab "concrete_tree" : tactic => liftMetaFinishingTactic fun g => do
 
 /-! ## Registering named witnesses -/
 
-/-- Register the definition `n : Tree`, whose value must be a witness term: prove
-`n.digest : n.digest? = some D`. Named witnesses in the value are not hashed again. -/
+/-- Cache the digest of the definition `n : Tree`, whose value must be a witness term, as the
+theorem `n.digest : n.digest? = some D`. Named witnesses in the value are not hashed again. -/
 def register (n : Name) : MetaM Nat := do
   let .defnInfo info ← getConstInfo n | throwError "`{n}` is not a definition"
   unless info.type == treeTy && info.levelParams.isEmpty do throwError "`{n}` is not a `Tree`"
@@ -295,7 +299,7 @@ def register (n : Name) : MetaM Nat := do
     name := digestThm n, levelParams := [], type := ty, value := p }
   return d
 
-/-- `concrete_witness n` registers the definition `n : Tree` as a named witness. -/
+/-- `concrete_witness n` caches the digest of the named witness `n` (`register`). -/
 elab "concrete_witness " id:ident : command => Command.liftTermElabM do
   let n ← realizeGlobalConstNoOverloadWithInfo id
   let d ← register n

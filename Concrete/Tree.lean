@@ -11,8 +11,8 @@ the payload's length in 8 bytes, highest first:
 * a leaf holding `bs` hashes `len ‖ 0x00 ‖ bs`;
 * a node hashes `len ‖ 0x01 ‖ d₁ ‖ … ‖ dₖ`, where `dᵢ` are the 32-byte digests of its children.
 
-The length comes first so that no message is a prefix of a longer one. A payload must have fewer
-than `2 ^ 64` bytes; a tree containing a longer one has no digest. A digest is the 32 output
+A payload must have fewer than `2 ^ 64` bytes, and a tree containing a longer one has no digest.
+Then the length field is exact, so no message is a prefix of a longer one. A digest is the 32 output
 bytes of SHA3-256 read highest first, so its hexadecimal numeral is the usual SHA3-256 notation.
 
 `Tree.digest?_located`: two trees with the same digest are equal, or two of the messages hashed
@@ -33,11 +33,6 @@ theorem ofSponge_lt (h : Nat) : ofSponge h < 2 ^ 256 := by
 def sha3 (bs : List Byte) : Nat := ofSponge (Sha3.hash bs.length (leValue bs))
 
 theorem sha3_lt (bs : List Byte) : sha3 bs < 2 ^ 256 := ofSponge_lt _
-
-/-- A digest as a hexadecimal numeral of 64 digits, for messages. -/
-def hexDigest (d : Nat) : String :=
-  let ds := Nat.toDigits 16 d
-  "0x" ++ String.ofList (List.replicate (64 - ds.length) '0' ++ ds)
 
 inductive Tree where
   /-- A byte string. -/

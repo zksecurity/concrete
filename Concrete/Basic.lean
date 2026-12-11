@@ -5,9 +5,9 @@ import Concrete.Tree
 
 `ConcreteTree t D`: the tree `t` has digest `D`, and `D` is `Typical`.
 
-A verifier states a claim as `∃ t, Q t ∧ ConcreteTree t D`. Without the gate, `⟨f x, hQ, rfl⟩`
-proves it for `D := (f x).digest?.get!` without evaluating anything. With it, the proof must also
-show `Typical D`. The working assumption is that no feasible proof does so without evaluating
+A verifier states a claim as `∃ t, Q t ∧ ConcreteTree t D`. Without the gate, it can be proved
+for `D` defined as the digest of `f x` by reasoning about `f`, without evaluating `f x`. With it,
+the proof must also show `Typical D`. The working assumption is that no feasible proof does so without evaluating
 SHA3 on the messages of a tree satisfying `Q`, for a `Q` that does not refer to the gate.
 `Concrete.Check` also requires `D` to be a numeral and the tree to be written out, so that the
 verifier gets the tree back.
@@ -15,7 +15,8 @@ verifier gets the tree back.
 
 namespace Concrete
 
-/-- The gate on a claimed digest: its first 16 bytes are not all zero.
+/-- The gate on a claimed digest. For a digest, below `2 ^ 256`, it says that the first 16 bytes
+are not all zero.
 
 A gate works through the set `R` of digests it rejects, and only through its size:
 

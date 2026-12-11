@@ -3,34 +3,31 @@ import Concrete.Basic
 import Concrete.Witness
 
 /-!
-# The numeral check
+# Checking a claim
 
-The one check made outside the kernel. A claim is accepted when it is a theorem whose type is
-`claim D`, where `claim : Nat → Prop` is a constant fixed by the verifier and `D` is a numeral,
-and its proof uses only the standard axioms. For example, with
+The checks made outside the kernel. `check decl claim` accepts a theorem `decl : claim D` when
+
+* `claim : Nat → Prop` is the verifier's, and `D` is a numeral;
+* the proof uses only `propext`, `Classical.choice` and `Quot.sound`;
+* `claim D` unfolds to `∃ t : Tree, Q t ∧ ConcreteTree t D`, so the gate is in the claim and the
+  witness is the committed tree;
+* the proof is `Exists.intro _ _ W _` with `W` written out (`Concrete.Witness`), and `W` read
+  back has digest `D`.
+
+It returns `D` and `W` as a self-contained `Dag`. For example, with
 
     def ProgramClaim (D : Nat) : Prop := ∃ t, IsGoodProgram t ∧ ConcreteTree t D
 
-a theorem `ProgramClaim 0xa7ff…434a` is accepted for the claim `ProgramClaim`.
+a theorem `ProgramClaim 0xa7ff…434a` is accepted for the claim `ProgramClaim`. A program is
+claimed through its tree: `Q` decodes the tree and states the property of the result. The
+verifier must fix `claim` and everything it depends on, including the decoding.
 
-The digest is read from the theorem's type. The axioms are collected from its proof and the
-proofs it depends on.
-
-The claim, unfolded, must be `∃ t : Tree, Q t ∧ ConcreteTree t D`, and the proof must be
-`Exists.intro _ _ W _` with `W` written out (`Concrete.Witness`). `check` reads `W` back, named
-witnesses included, so an accepted claim comes with the committed tree as a self-contained `Dag`.
-A program or other value is claimed through its tree: `Q` decodes the tree and states the
-property of the result.
-
-The verifier must fix all of `claim` and everything it depends on, including how values become
-trees. 
-`#check_claim` runs in the claimant's own Lean process, so it only reports on files whose
-imports are trusted: an imported module can run code, and Lean can add declarations without
-kernel checking. For untrusted submissions, first replay them through the kernel with standard
-tooling (`leanchecker --fresh`, or a comparator), then run `check` on the replayed declaration
-in an environment the verifier controls. `collectAxioms` uses stored summaries for imported
-declarations, so the axioms must be collected where the submission's declarations are local,
-not imported from its files.
+The check is only as good as the environment it runs in. In the claimant's own file it is no
+evidence: that file can add declarations without kernel checking (`debug.skipKernelTC`) or
+redefine `#check_claim`. For an untrusted submission, replay it through the kernel
+(`leanchecker --fresh`, or a comparator), then run `check` on the replayed declaration in an
+environment the verifier controls, where the submission's declarations are local:
+`collectAxioms` trusts stored summaries for imported ones.
 -/
 
 namespace Concrete.Check
@@ -51,13 +48,17 @@ def numeral? (e : Expr) : Option Nat :=
 /-- The axioms a claim may use. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- Unfold definitions, at any transparency, until the head is `Exists`. -/
-partial def unfoldClaim (e : Expr) : MetaM Expr := do
-  let e ← whnfCore e
-  if e.isAppOf ``Exists then return e
-  match ← withTransparency .all (unfoldDefinition? e) with
-  | some e => unfoldClaim e
-  | none => throwError "unsupported claim:{Witness.shown e}"
+/-- Unfold definitions, at any transparency, until the head is `Exists`. Smart unfolding is off,
+so that each constant unfolds to its own value. -/
+partial def unfoldClaim (e : Expr) : MetaM Expr :=
+  withOptions (·.setBool `smartUnfolding false) (go e)
+where
+  go (e : Expr) : MetaM Expr := do
+    let e ← whnfCore e
+    if e.isAppOf ``Exists then return e
+    match ← withTransparency .all (unfoldDefinition? e) with
+    | some e => go e
+    | none => throwError "unsupported claim:{Witness.shown e}"
 
 /-- Check that the claim `ty` with digest `d` is `∃ t : Tree, Q t ∧ ConcreteTree t d`. Its
 witness is then exactly the committed tree. -/
@@ -101,7 +102,7 @@ def check (decl : Name) (claim : Expr) : MetaM (Nat × Witness.Dag) := do
     | .error msg => throwError "`{decl}`: {msg}"
   -- The kernel has checked this; recomputing it guards the reading of the witness.
   unless g.digest == d do
-    throwError "`{decl}`: the witness read has digest {hexDigest g.digest}, not {hexDigest d}"
+    throwError "`{decl}`: the witness read has digest {Witness.hexDigest g.digest}, not {Witness.hexDigest d}"
   return (d, g)
 
 /-- `#check_claim thm : claim` runs `check` with `claim` elaborated here. -/
@@ -114,7 +115,7 @@ elab "#check_claim " id:ident " : " claim:term : command => do
     if e.hasMVar || e.hasFVar then throwError "the claim must be closed"
     return e
   let (d, g) ← liftTermElabM <| check decl claim
-  logInfo m!"accepted: `{decl}` commits to {hexDigest d}; witness of {g.nodes.size} distinct \
+  logInfo m!"accepted: `{decl}` commits to {Witness.hexDigest d}; witness of {g.nodes.size} distinct \
     nodes, {g.leaves} leaves"
 
 end Concrete.Check

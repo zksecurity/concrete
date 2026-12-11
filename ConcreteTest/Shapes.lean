@@ -36,6 +36,15 @@ theorem wrapped : Wrapped
 #guard_msgs in
 #check_claim wrapped : Wrapped
 
+/-- A decoy smart-unfolding equation is ignored: the shape check unfolds the claim's own value. -/
+def Decoy (D : Nat) : Prop := ∃ x : Tree, True ∧ ConcreteTree (.node [x]) D
+
+def Decoy._sunfold (D : Nat) : Prop := ∃ x : Tree, True ∧ ConcreteTree x D
+
+run_meta do
+  let e ← Concrete.Check.unfoldClaim (mkApp (mkConst ``Decoy) (mkNatLit 5))
+  unless e.find? (·.isConstOf ``Tree.node) |>.isSome do throwError "unfolded the decoy"
+
 /-- The existential is below a conjunction. -/
 def Buried (D : Nat) : Prop := True ∧ ConcreteTest.Limits.LeastClaim D
 
