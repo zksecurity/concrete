@@ -7,7 +7,7 @@ namespace ConcreteTest.Witness
 open Concrete
 
 /-- Every tree. -/
-def AnyTree : Nat → Prop := ClaimTree fun _ => True
+def AnyTree (D : Nat) : Prop := ∃ t, True ∧ ConcreteTree t D
 
 /-- `3 ^ n`-ish leaves, `n + 1` distinct nodes besides the byte leaves: both outer children are
 the same object. -/
@@ -17,35 +17,35 @@ def doubleShared : Nat → Tree
 
 /-- A tree with about `2 ^ 129` leaves, written as a term of 256 distinct objects. -/
 theorem big : AnyTree
-    0x97b211306f58ddfc07af9c657528acf8e270578ee4454caea393866e853cb255 :=
+    0xe61945e0bfd5ec8f108cb5bc7f93558fadceafa4edf5b580d4ab90bdf621c6e3 :=
   ⟨witness% doubleShared 128, trivial, by concrete_tree⟩
 
-/-- info: accepted: `ConcreteTest.Witness.big` commits to 0x97b211306f58ddfc07af9c657528acf8e270578ee4454caea393866e853cb255; witness of 256 distinct nodes, 680564733841876926926749214863536422911 leaves -/
+/-- info: accepted: `ConcreteTest.Witness.big` commits to 0xe61945e0bfd5ec8f108cb5bc7f93558fadceafa4edf5b580d4ab90bdf621c6e3; witness of 256 distinct nodes, 680564733841876926926749214863536422911 leaves -/
 #guard_msgs in
 #check_claim big : AnyTree
 
 /-- Equal subtrees that are different objects are merged. -/
 theorem pair : AnyTree
-    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 :=
+    0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 :=
   ⟨witness% .node [.leaf [1], .leaf [1]], trivial, by concrete_tree⟩
 
-/-- info: accepted: `ConcreteTest.Witness.pair` commits to 0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1; witness of 2 distinct nodes, 2 leaves -/
+/-- info: accepted: `ConcreteTest.Witness.pair` commits to 0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393; witness of 2 distinct nodes, 2 leaves -/
 #guard_msgs in
 #check_claim pair : AnyTree
 
 /-- Lean shares equal subterms of a stored proof, so the two byte lists share their tail `[3]`
 even though `witness%` built them separately. -/
 theorem sharedSuffix : AnyTree
-    0x6916134bb4cd2c161b852a5bf8d3c88a629ee7a603752ef8aaa191a0f85d05be :=
+    0x2338e3a0024db952e75450b6be59a344d92d1617a6c93c1b5af73ec38c16d36b :=
   ⟨witness% .node [.leaf [1, 3], .leaf [2, 3]], trivial, by concrete_tree⟩
 
-/-- info: accepted: `ConcreteTest.Witness.sharedSuffix` commits to 0x6916134bb4cd2c161b852a5bf8d3c88a629ee7a603752ef8aaa191a0f85d05be; witness of 3 distinct nodes, 2 leaves -/
+/-- info: accepted: `ConcreteTest.Witness.sharedSuffix` commits to 0x2338e3a0024db952e75450b6be59a344d92d1617a6c93c1b5af73ec38c16d36b; witness of 3 distinct nodes, 2 leaves -/
 #guard_msgs in
 #check_claim sharedSuffix : AnyTree
 
 /-- The same digest proved by the kernel evaluating the digest. -/
 example : ConcreteTree (.node [.leaf [1], .leaf [1]])
-    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 := by
+    0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 := by
   decide +kernel
 
 /-- `t` annotated with metadata, which carries no meaning. -/
@@ -53,21 +53,44 @@ elab "tagged% " t:term : term => do
   return .mdata (Lean.KVMap.empty.insert `tag (.ofNat 1)) (← Lean.Elab.Term.elabTerm t none)
 
 theorem taggedPair : AnyTree
-    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 :=
+    0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 :=
   ⟨tagged% (witness% .node [.leaf [1], tagged% (witness% .leaf [1])]), trivial, by concrete_tree⟩
 
-/-- info: accepted: `ConcreteTest.Witness.taggedPair` commits to 0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1; witness of 2 distinct nodes, 2 leaves -/
+/-- info: accepted: `ConcreteTest.Witness.taggedPair` commits to 0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393; witness of 2 distinct nodes, 2 leaves -/
 #guard_msgs in
 #check_claim taggedPair : AnyTree
 
+/-! Named witnesses are read from their definitions, so the returned tree is self-contained. -/
+
+theorem named : AnyTree
+    0x46ea3822c605a69bbcd66180ee22de9cf68734202da112cc5fe92130a53c1ec7 :=
+  ⟨whole, trivial, by concrete_tree⟩
+
+/-- info: accepted: `ConcreteTest.Witness.named` commits to 0x46ea3822c605a69bbcd66180ee22de9cf68734202da112cc5fe92130a53c1ec7; witness of 5 distinct nodes, 5 leaves -/
+#guard_msgs in
+#check_claim named : AnyTree
+
+run_meta do
+  let some (.thmInfo info) := (← Lean.getEnv).find? ``named | throwError "missing"
+  let .ok g := Check.extract (← Lean.getEnv) info.value | throwError "not read"
+  -- `leaf [1, 2, 3]`, `leaf [4]`, `part`, `leaf [5]`, `whole`
+  unless g.nodes.size == 5 && g.leaves == 5 do throwError "wrong tree"
+
+/-- A `Tree` definition that is not written out is refused. -/
+def computed : Tree := doubleShared 3
+
+theorem fromComputed : AnyTree
+    0xb73810ca2aed7a5694634b389bbfefd5e9c3b332193a198f2573cb3605666904 :=
+  ⟨computed, trivial, by decide +kernel⟩
+
+/-- error: `ConcreteTest.Witness.fromComputed`: not a witness term -/
+#guard_msgs in
+#check_claim fromComputed : AnyTree
+
 /-! Rejected: the witness is not written out. -/
 
-def doubleTree : Nat → Tree
-  | 0 => .leaf []
-  | n + 1 => .node [doubleTree n, doubleTree n]
-
 theorem unwritten : AnyTree
-    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 :=
+    0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 :=
   ⟨.node [.leaf [1], .leaf [1]], trivial, by decide +kernel⟩
 
 /-- error: `ConcreteTest.Witness.unwritten`: a byte is not `BitVec.ofNat 8 n` -/
@@ -75,7 +98,7 @@ theorem unwritten : AnyTree
 #check_claim unwritten : AnyTree
 
 theorem fromOther : AnyTree
-    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 := by
+    0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 := by
   obtain ⟨t, -, h⟩ := pair
   exact ⟨t, trivial, h⟩
 
@@ -85,7 +108,7 @@ theorem fromOther : AnyTree
 
 /-! A wrong digest is refused by the tactic. -/
 
-/-- error: the digest of the witness is 0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 -/
+/-- error: the digest of the witness is 0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 -/
 #guard_msgs in
 example : ConcreteTree (witness% .node [.leaf [1], .leaf [1]]) 5 := by concrete_tree
 

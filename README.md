@@ -23,3 +23,28 @@ Either:
 
 1. The proof shows a non-trivial property about SHA3, a hash function regularly used to heuristically instantiate a random oracle, thus calling into question the security of SHA3 and it's suitability in this setting.
 2. The proof evaluates SHA3 on a solution `w`, which forces the bits of the solution to be explicitly written out so that SHA3 can be computed. A feasible random oracle model where the proof system has query access to the oracle, this allows us to efficiently extract the solution.
+
+## In Lean
+
+A tree of bytes has a Merkle SHA3-256 digest, and a claim states it together with the gate:
+
+```lean
+def ConcreteTree (t : Tree) (D : Nat) : Prop := t.digest? = some D ∧ Typical D
+def Typical (D : Nat) : Prop := 2 ^ 128 ≤ D
+```
+
+A verifier fixes the property `Q` and states the claim; a prover writes the tree out and proves
+its digest:
+
+```lean
+def ProgramClaim (D : Nat) : Prop := ∃ t, IsGoodProgram t ∧ ConcreteTree t D
+
+theorem solved : ProgramClaim 0x6bff…2dc2 := ⟨witness% myProgram, proof, by concrete_tree⟩
+
+#check_claim solved : ProgramClaim
+```
+
+`#check_claim` also checks that the digest is a numeral, that the proof uses only the standard
+axioms, and that the tree is written out in the proof; it hands the tree back to the verifier.
+Parts of a tree can be named with `concrete_witness`, which proves their digest once for reuse.
+Why `2 ^ 128 ≤ D` works, and what any such gate needs, is documented at `Typical`.

@@ -5,7 +5,8 @@ import Concrete
 
 Expected values computed independently of this library with a standard SHA3-256
 implementation: SHA3-256 of byte strings around the 136-byte block boundaries, and tree digests,
-where a leaf hashes `0x00 ‖ bytes` and a node hashes `0x01 ‖ d₁ ‖ … ‖ dₖ`.
+where a leaf hashes `len ‖ 0x00 ‖ bytes` and a node hashes `len ‖ 0x01 ‖ d₁ ‖ … ‖ dₖ`, `len` being
+the payload length in 8 bytes, highest first.
 -/
 
 namespace ConcreteTest.Vectors
@@ -100,59 +101,47 @@ example : sha3 (1 :: List.replicate 136 0) =
     0x2765bea2a531a69dd859f5d0095f5f9805a6b0a4328e7790e671c2db1627fc14 := by decide +kernel
 
 -- empty leaf
-example : Tree.digest (.leaf []) =
-    0x5d53469f20fef4f8eab52b88044ede69c77a6a68a60728609fc4a65ff531e7d0 := by decide +kernel
+example : Tree.digest? (.leaf []) =
+    some 0xa8d09c0cea22ae3e1d85788ed488e3b16d32bf23f1e9c2566d83bfdb792cc12f := by decide +kernel
 
 -- leaf 00
-example : Tree.digest (.leaf [0]) =
-    0x762ba6a3d9312bf3e6dc71e74f34208e889fc44e6ff400724deecfeda7d5b3ce := by decide +kernel
+example : Tree.digest? (.leaf [0]) =
+    some 0x4d36bacf11cd65e2f60392a28a45278586e0fc3df3987fe94ee91b76ecaa0eaa := by decide +kernel
 
 -- empty node
-example : Tree.digest (.node []) =
-    0x2767f15c8af2f2c7225d5273fdd683edc714110a987d1054697c348aed4e6cc7 := by decide +kernel
+example : Tree.digest? (.node []) =
+    some 0xc7000a54775fae311fae6f33444a41d5a6d0046a8f12ea8dd3484ec0a0c70f73 := by decide +kernel
 
 -- node of an empty leaf
-example : Tree.digest (.node [.leaf []]) =
-    0x13633e7394a56a0e771a6bc938920f36b640e229e5f3bd9fdaed38015c7fdc6b := by decide +kernel
+example : Tree.digest? (.node [.leaf []]) =
+    some 0x52191f64f9ed18a01cf17ed819d62f155766450f496df192fd06f20e5d6d6428 := by decide +kernel
 
 -- node of an empty node
-example : Tree.digest (.node [.node []]) =
-    0x5f2585dbf6fe35c93cacb995086b18defb027f89dcf684f93a90e346ba9e53f5 := by decide +kernel
+example : Tree.digest? (.node [.node []]) =
+    some 0x342e4d82552b7083fe190f6100b913954745575b662abffb636f3f81a031739a := by decide +kernel
 
 -- children in order
-example : Tree.digest (.node [.leaf [1, 2, 3], .leaf [4]]) =
-    0xd774f3f2011007570c6d28e6ee41a02d1c699f8a409da07feadd784f944dadd0 := by decide +kernel
+example : Tree.digest? (.node [.leaf [1, 2, 3], .leaf [4]]) =
+    some 0x88d7bebba467665f46c01e6fd165bb1795b190fc81be1852b39f6a1ad56cb1da := by decide +kernel
 
 -- children reversed
-example : Tree.digest (.node [.leaf [4], .leaf [1, 2, 3]]) =
-    0xc15f08de70ebca2d4661383341b64892aa19e66ee581ffe91d95841241bc9d39 := by decide +kernel
+example : Tree.digest? (.node [.leaf [4], .leaf [1, 2, 3]]) =
+    some 0xbf6e020f266d124aca0de693c429f38be05519cb877647a313a6dcfe662fedf8 := by decide +kernel
 
 -- nested
-example : Tree.digest (.node [.node [.leaf [1, 2, 3], .leaf [4]], .leaf [4]]) =
-    0xee0c7bdd0830496dbc98de55aa1c3ba7f2f15719a6e3bf948c9972e26c5f3fe3 := by decide +kernel
+example : Tree.digest? (.node [.node [.leaf [1, 2, 3], .leaf [4]], .leaf [4]]) =
+    some 0x5f0eb8c29f5d96ae8216513ddc69727e8f8c384eec7f405c0f9f5b6756637fa4 := by decide +kernel
 
 -- leaf of 300 bytes
-example : Tree.digest (.leaf (pattern 300)) =
-    0x858c046fd30ba53ca0b065d1cc35096ca3abe5b60d9c88af046e7cf065dbe3f9 := by decide +kernel
+example : Tree.digest? (.leaf (pattern 300)) =
+    some 0x8f0e8cf72e13a8d206ca61cfe804a62a2caa04c4c41d736c48e92df75abc51d9 := by decide +kernel
+
+-- leaf of 127 bytes: its message fills one block
+example : Tree.digest? (.leaf (pattern 127)) =
+    some 0x7c4d454b209670f6f4b7606ce7c1bc5b591169bffedc51a4f87b971fc8882354 := by decide +kernel
 
 -- seventeen children
-example : Tree.digest (.node ((List.range 17).map fun i => .leaf [BitVec.ofNat 8 i])) =
-    0x576397707d4def3de1568ee2ffb5ef0ce31078298c8e879a2606d052cd4a14d4 := by decide +kernel
-
--- number 0
-example : Tree.digest (Tree.ofNat 0) =
-    0x5d53469f20fef4f8eab52b88044ede69c77a6a68a60728609fc4a65ff531e7d0 := by decide +kernel
-
--- number 255
-example : Tree.digest (Tree.ofNat 255) =
-    0x17709a2e0d4734ada82a5f7042e459c726ed979924216b5eedc769422d6558cf := by decide +kernel
-
--- number 256
-example : Tree.digest (Tree.ofNat 256) =
-    0xc071a92a8fd2403faf107a10ea2b2524296241894869d96a77031e3a804721e4 := by decide +kernel
-
--- number 2^512
-example : Tree.digest (Tree.ofNat (2 ^ 512)) =
-    0xb0c933756327a47b801ef8868df8a740ce2082d625e187328bb76b038fc35e24 := by decide +kernel
+example : Tree.digest? (.node ((List.range 17).map fun i => .leaf [BitVec.ofNat 8 i])) =
+    some 0xd63de42f4693e21088277220e0a9936319129807c657c2312ca7550483648d0e := by decide +kernel
 
 end ConcreteTest.Vectors

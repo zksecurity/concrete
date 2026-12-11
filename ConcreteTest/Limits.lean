@@ -14,9 +14,8 @@ open Concrete
 /-! ## A property that refers to hashing
 
 The least number with digest `D` exists as soon as one number with digest `D` is known. The
-claim below is proved from `2 ^ 300 + 12345`, but its witness is the least number with that
-digest, which nobody knows. The kernel accepts it; the check refuses it, as the witness is not
-written. -/
+claim below is proved from `1000003`, but its witness is the least number with that digest,
+which nobody knows. The kernel accepts it; the check refuses it, as the witness is not written. -/
 
 theorem exists_least {P : Nat → Prop} (h : ∃ n, P n) : ∃ m, P m ∧ ∀ y, P y → m ≤ y := by
   obtain ⟨n, hn⟩ := h
@@ -27,12 +26,13 @@ theorem exists_least {P : Nat → Prop} (h : ∃ n, P n) : ∃ m, P m ∧ ∀ y,
       exact ih y hy hpy
     · exact ⟨n, hn, fun y hy => Nat.le_of_not_lt fun h => hlt ⟨y, h, hy⟩⟩
 
-def LeastClaim (D : Nat) : Prop := ∃ m, (∀ y, ConcreteNat y D → m ≤ y) ∧ ConcreteNat m D
+def LeastClaim (D : Nat) : Prop :=
+  ∃ t, (∃ m, t = num m ∧ ∀ y, ConcreteTree (num y) D → m ≤ y) ∧ ConcreteTree t D
 
 theorem least : LeastClaim
-    0xb0d9a00f8e6cc967a727bfc57599afd92888b17085c6dd3687b1707f17f71395 :=
-  have ⟨m, h, hl⟩ := exists_least ⟨2 ^ 300 + 12345, by decide +kernel⟩
-  ⟨m, hl, h⟩
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
+  have ⟨m, h, hl⟩ := exists_least ⟨1000003, factor_digest⟩
+  ⟨num m, ⟨m, rfl, hl⟩, h⟩
 
 /-- error: `ConcreteTest.Limits.least`: the proof is not `Exists.intro` with the witness written out -/
 #guard_msgs in
@@ -44,55 +44,23 @@ A new claim about the factor, proved from `factor` without naming the factor, is
 with the factor written, it is accepted: the witness of an accepted claim is public, so anyone
 can restate it, and the digest is not evidence of who first computed it. -/
 
-def NontrivialClaim : Nat → Prop := ClaimNat (fun n => 1 < n)
+def NontrivialClaim (D : Nat) : Prop := ∃ t, (∃ m, t = num m ∧ 1 < m) ∧ ConcreteTree t D
 
 theorem reuse : NontrivialClaim
-    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 := by
-  obtain ⟨n, hn, hd⟩ := factor
-  exact ⟨n, hn.1, hd⟩
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 := by
+  obtain ⟨t, ⟨m, rfl, hm⟩, hd⟩ := factor
+  exact ⟨num m, ⟨m, rfl, hm.1⟩, hd⟩
 
 /-- error: `ConcreteTest.Limits.reuse`: the proof is not `Exists.intro` with the witness written out -/
 #guard_msgs in
 #check_claim reuse : NontrivialClaim
 
 theorem restated : NontrivialClaim
-    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
-  ⟨1000003, by decide, factor_digest⟩
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
+  ⟨witness% num 1000003, ⟨1000003, rfl, by decide⟩, factor_digest⟩
 
-/-- info: accepted: `ConcreteTest.Limits.restated` commits to 0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839; witness 1000003 -/
+/-- info: accepted: `ConcreteTest.Limits.restated` commits to 0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2; witness of 1 distinct nodes, 1 leaves -/
 #guard_msgs in
 #check_claim restated : NontrivialClaim
-
-/-! ## Shared subtrees
-
-A claim that names its tree is not existential, so no witness is read: the tree is in the
-claim. This one has `2 ^ 40` leaves and its digest takes 41 hash evaluations, since both children
-of every node are the same tree. -/
-
-def doubleTree : Nat → Tree
-  | 0 => .leaf []
-  | n + 1 => .node [doubleTree n, doubleTree n]
-
-def root : Nat → Nat
-  | 0 => (Tree.leaf []).digest
-  | n + 1 => let d := root n; nodeDigest [d, d]
-
-theorem root_spec (n : Nat) : ConcreteTree (doubleTree n) (root n) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => exact ConcreteTree.node (.cons ih (.cons ih .nil)) rfl
-
-def SharedClaim (D : Nat) : Prop := ConcreteTree (doubleTree 40) D
-
-theorem shared : SharedClaim
-    0x01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e := by
-  have h : root 40 =
-      0x01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e := by
-    decide +kernel
-  exact h ▸ root_spec 40
-
-/-- info: accepted: `ConcreteTest.Limits.shared` commits to 0x01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e -/
-#guard_msgs in
-#check_claim shared : SharedClaim
 
 end ConcreteTest.Limits

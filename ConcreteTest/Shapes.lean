@@ -9,17 +9,16 @@ namespace ConcreteTest.Shapes
 open Lean Concrete Concrete.Witness
 
 /-- The witness is a source erased by the encoding: two witnesses, one digest. -/
-def Erased (D : Nat) : Prop := ∃ x : Nat, x < 2 ∧ ConcreteTree (Tree.ofNat (x * 0 + 1000003)) D
+def Erased (D : Nat) : Prop := ∃ x : Nat, x < 2 ∧ ConcreteTree (num (x * 0 + 1000003)) D
 
 theorem erased : Erased
-    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
   ⟨0, by decide, ConcreteTest.factor_digest⟩
 
-/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D`:
   ∃ x,
     x < 2 ∧
-      ConcreteTree (Tree.ofNat (x * 0 + 1000003))
-        102178693752656498536310816066277983738366884439663143748909570233255299725369 -/
+      ConcreteTree (num (x * 0 + 1000003)) 48849754484521227280643940396817176801944237178889311435921431833814081023426 -/
 #guard_msgs in
 #check_claim erased : Erased
 
@@ -27,12 +26,13 @@ theorem erased : Erased
 def Wrapped (D : Nat) : Prop := ∃ x : Tree, True ∧ ConcreteTree (.node [x, x]) D
 
 theorem wrapped : Wrapped
-    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 :=
+    0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 :=
   ⟨witness% .leaf [1], trivial, by decide +kernel⟩
 
-/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D`:
   ∃ x,
-    True ∧ ConcreteTree (Tree.node [x, x]) 63464485218686519250057806435137725800222152146833780738588244707977164608161 -/
+    True ∧
+      ConcreteTree (Tree.node [x, x]) 109220878209429359630381991538241674153874940149340793359290187813409959502739 -/
 #guard_msgs in
 #check_claim wrapped : Wrapped
 
@@ -40,11 +40,11 @@ theorem wrapped : Wrapped
 def Buried (D : Nat) : Prop := True ∧ ConcreteTest.Limits.LeastClaim D
 
 theorem buried : Buried
-    0xb0d9a00f8e6cc967a727bfc57599afd92888b17085c6dd3687b1707f17f71395 :=
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
   ⟨trivial, ConcreteTest.Limits.least⟩
 
 /-- error: unsupported claim:
-  True ∧ Limits.LeastClaim 79991571862525577935860017401439163677291321823825149352355060089855560586133 -/
+  True ∧ Limits.LeastClaim 48849754484521227280643940396817176801944237178889311435921431833814081023426 -/
 #guard_msgs in
 #check_claim buried : Buried
 
@@ -52,7 +52,7 @@ theorem buried : Buried
 @[irreducible] def Hidden (D : Nat) : Prop := ConcreteTest.FactorClaim D
 
 theorem hidden : Hidden
-    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 := by
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 := by
   unfold Hidden; exact ConcreteTest.factor
 
 /-- error: `ConcreteTest.Shapes.hidden`: the proof is not `Exists.intro` with the witness written out -/
@@ -64,31 +64,31 @@ inductive Program where
   | stop
 
 def Program.encode : Program → Tree
-  | .stop => Tree.ofNat 1000003
+  | .stop => num 1000003
 
 def Typed (D : Nat) : Prop := ∃ p : Program, True ∧ ConcreteTree p.encode D
 
 theorem typed : Typed
-    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
   ⟨.stop, trivial, ConcreteTest.factor_digest⟩
 
-/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
-  ∃ p, True ∧ ConcreteTree p.encode 102178693752656498536310816066277983738366884439663143748909570233255299725369 -/
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D`:
+  ∃ p, True ∧ ConcreteTree p.encode 48849754484521227280643940396817176801944237178889311435921431833814081023426 -/
 #guard_msgs in
 #check_claim typed : Typed
 
 /-- The same program, claimed through its tree: the property decodes the tree. -/
 def Program.decode : Tree → Option Program
-  | .leaf bs => if bs = natBytes 1000003 then some .stop else none
+  | .leaf bs => if bs = beBytes 4 1000003 then some .stop else none
   | .node _ => none
 
-def ProgramClaim : Nat → Prop := ClaimTree fun t => (Program.decode t).isSome
+def ProgramClaim (D : Nat) : Prop := ∃ t, (Program.decode t).isSome ∧ ConcreteTree t D
 
 theorem program : ProgramClaim
-    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
+    0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
   ⟨witness% Program.encode .stop, by decide +kernel, by concrete_tree⟩
 
-/-- info: accepted: `ConcreteTest.Shapes.program` commits to 0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839; witness of 1 distinct nodes, 1 leaves -/
+/-- info: accepted: `ConcreteTest.Shapes.program` commits to 0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2; witness of 1 distinct nodes, 1 leaves -/
 #guard_msgs in
 #check_claim program : ProgramClaim
 
@@ -105,10 +105,11 @@ def suffixes (n : Nat) : Expr := Id.run do
     siblings := siblings.push (mkApp (mkConst ``Tree.node) tail)
   return mkApp (mkConst ``Tree.node) (listExpr treeTy siblings.toList)
 
-#guard match readDag (suffixes 2) with
-  | .ok g => g.nodes.size == 4 && g.leaves == 3 &&
-    g.digest == (Tree.node [.node [.leaf []], .node [.leaf [], .leaf []]]).digest
-  | .error _ => false
+run_meta do
+  let .ok g := readDag (← getEnv) (suffixes 2) | throwError "not read"
+  unless g.nodes.size == 4 && g.leaves == 3 &&
+      some g.digest == (Tree.node [.node [.leaf []], .node [.leaf [], .leaf []]]).digest? do
+    throwError "wrong tree"
 
 /-! Refusals do not print the submitted term: written out, a term of a few shared objects can be
 exponentially long. -/
@@ -118,9 +119,9 @@ def doubling : Nat → Expr
   | 0 => mkConst ``Nat.zero
   | n + 1 => let e := doubling n; mkApp2 (mkConst ``Nat.add) e e
 
-#guard match readDag (doubling 64) with
-  | .error e => e == "not a witness term"
-  | .ok _ => false
+run_meta do
+  let .error e := readDag (← getEnv) (doubling 64) | throwError "read"
+  unless e == "not a witness term" do throwError "wrong error"
 
 /-- Claims nothing. -/
 def Anything : Nat → Prop := fun _ => True
@@ -182,7 +183,7 @@ run_meta do
 #guard_msgs in
 #check_claim hugeClaim : HugeClaim
 
-/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`: (too large to print) -/
+/-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D`: (too large to print) -/
 #guard_msgs in
 #check_claim hugeExists : HugeExists
 

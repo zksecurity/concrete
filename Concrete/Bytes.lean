@@ -49,21 +49,6 @@ theorem leBytes_leValue (bs : List Byte) : leBytes bs.length (leValue bs) = bs :
     rw [BitVec.toNat_ofNat]
     omega
 
-theorem leValue_append (a b : List Byte) :
-    leValue (a ++ b) = leValue a + 256 ^ a.length * leValue b := by
-  induction a with
-  | nil => simp [leValue]
-  | cons x a ih =>
-    change x.toNat + 256 * leValue (a ++ b) = (x.toNat + 256 * leValue a) + _
-    rw [ih, List.length_cons, Nat.pow_succ, Nat.mul_add, Nat.add_assoc]
-    congr 2
-    rw [Nat.mul_comm (256 ^ a.length) 256, Nat.mul_assoc]
-
-/-- Byte strings of equal length with equal values are equal. -/
-theorem leValue_inj {a b : List Byte} (hl : a.length = b.length) (hv : leValue a = leValue b) :
-    a = b := by
-  rw [← leBytes_leValue a, ← leBytes_leValue b, hl, hv]
-
 theorem leValue_lt (bs : List Byte) : leValue bs < 256 ^ bs.length := by
   induction bs with
   | nil => decide
@@ -90,45 +75,8 @@ theorem length_beBytes (k n : Nat) : (beBytes k n).length = k := by
 theorem beValue_beBytes {k n : Nat} (h : n < 256 ^ k) : beValue (beBytes k n) = n := by
   rw [beValue, beBytes, List.reverse_reverse, leValue_leBytes h]
 
-theorem beBytes_beValue (bs : List Byte) : beBytes bs.length (beValue bs) = bs := by
-  rw [beBytes, beValue, ← List.length_reverse, leBytes_leValue, List.reverse_reverse]
-
 theorem beValue_lt (bs : List Byte) : beValue bs < 256 ^ bs.length := by
   rw [beValue, ← List.length_reverse]
   exact leValue_lt _
-
-/-- Number of bytes of `n`, by repeated division, with `f` steps at most. -/
-def byteLenAux : Nat → Nat → Nat
-  | 0, _ => 0
-  | f + 1, n => if n = 0 then 0 else byteLenAux f (n / 256) + 1
-
-/-- The number of bytes of `n`: none for zero. -/
-def byteLen (n : Nat) : Nat := byteLenAux n n
-
-theorem lt_pow_byteLenAux {f n : Nat} (h : n ≤ f) : n < 256 ^ byteLenAux f n := by
-  induction f generalizing n with
-  | zero =>
-    have : n = 0 := by omega
-    subst n
-    decide
-  | succ f ih =>
-    unfold byteLenAux
-    split
-    · subst n
-      decide
-    · have := ih (n := n / 256) (by omega)
-      rw [Nat.pow_succ]
-      omega
-
-theorem lt_pow_byteLen (n : Nat) : n < 256 ^ byteLen n := lt_pow_byteLenAux (Nat.le_refl n)
-
-/-- A number as its bytes, lowest first, without trailing zero bytes. -/
-def natBytes (n : Nat) : List Byte := leBytes (byteLen n) n
-
-theorem leValue_natBytes (n : Nat) : leValue (natBytes n) = n := leValue_leBytes (lt_pow_byteLen n)
-
-theorem natBytes_injective : Function.Injective natBytes := by
-  intro a b h
-  rw [← leValue_natBytes a, ← leValue_natBytes b, h]
 
 end Concrete

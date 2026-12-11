@@ -6,22 +6,21 @@ import Concrete.Witness
 # The numeral check
 
 The one check made outside the kernel. A claim is accepted when it is a theorem whose type is
-`claim D`, where `claim : Nat → Prop` is a constant fixed by the verifier and `D` is a numeral
-below `2 ^ 256`, and its proof uses only the standard axioms. For example, with
+`claim D`, where `claim : Nat → Prop` is a constant fixed by the verifier and `D` is a numeral,
+and its proof uses only the standard axioms. For example, with
 
-    def FactorClaim : Nat → Prop := ClaimNat HasFactor
+    def ProgramClaim (D : Nat) : Prop := ∃ t, IsGoodProgram t ∧ ConcreteTree t D
 
-a theorem `FactorClaim 2588…7409` is accepted for the claim `FactorClaim`.
+a theorem `ProgramClaim 0xa7ff…434a` is accepted for the claim `ProgramClaim`.
 
 The digest is read from the theorem's type. The axioms are collected from its proof and the
 proofs it depends on.
 
-The claim, unfolded, must be `∃ t : Tree, Q t ∧ ConcreteTree t D`, `∃ n : Nat, Q n ∧
-ConcreteNat n D`, or state its value (`ConcreteTree T D`, `ConcreteNat n D`). For an existential
-claim the proof must be `Exists.intro _ _ W _` with `W` written out (`Concrete.Witness`): a
-numeral, or a witness term for a tree. `check` reads it back, so an accepted claim comes with
-the committed value, as a `Dag` for a tree. A program or other value is claimed through its
-tree: `Q` decodes the tree and states the property of the result.
+The claim, unfolded, must be `∃ t : Tree, Q t ∧ ConcreteTree t D`, and the proof must be
+`Exists.intro _ _ W _` with `W` written out (`Concrete.Witness`). `check` reads `W` back, named
+witnesses included, so an accepted claim comes with the committed tree as a self-contained `Dag`.
+A program or other value is claimed through its tree: `Q` decodes the tree and states the
+property of the result.
 
 The verifier must fix all of `claim` and everything it depends on, including how values become
 trees. 
@@ -52,65 +51,37 @@ def numeral? (e : Expr) : Option Nat :=
 /-- The axioms a claim may use. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- The witness written in a claim's proof. -/
-inductive Extracted where
-  /-- The claim states its value: `ConcreteTree T D` or `ConcreteNat n D`. -/
-  | stated
-  | nat (n : Nat)
-  | tree (g : Witness.Dag)
-
-/-- Unfold definitions, at any transparency, until the head is `Exists`, `ConcreteTree` or
-`ConcreteNat`. -/
+/-- Unfold definitions, at any transparency, until the head is `Exists`. -/
 partial def unfoldClaim (e : Expr) : MetaM Expr := do
   let e ← whnfCore e
-  if e.isAppOf ``Exists || e.isAppOfArity ``ConcreteTree 2 || e.isAppOfArity ``ConcreteNat 2 then
-    return e
+  if e.isAppOf ``Exists then return e
   match ← withTransparency .all (unfoldDefinition? e) with
   | some e => unfoldClaim e
   | none => throwError "unsupported claim:{Witness.shown e}"
 
-/-- The kinds of claims the check accepts. -/
-inductive Shape where
-  /-- `∃ t : Tree, Q t ∧ ConcreteTree t D` -/
-  | tree
-  /-- `∃ n : Nat, Q n ∧ ConcreteNat n D` -/
-  | nat
-  /-- `ConcreteTree T D` or `ConcreteNat n D` -/
-  | stated
-
-/-- The shape of the claim `ty` with digest `d`. The witness of an existential claim is exactly
-the committed value, so extracting it gives the committed tree or number. -/
-def shape (ty d : Expr) : MetaM Shape := do
+/-- Check that the claim `ty` with digest `d` is `∃ t : Tree, Q t ∧ ConcreteTree t d`. Its
+witness is then exactly the committed tree. -/
+def checkShape (ty d : Expr) : MetaM Unit := do
   let e ← unfoldClaim ty
-  if !e.isAppOf ``Exists then
-    unless e.appArg! == d do throwError "the claim does not commit to its digest:{Witness.shown e}"
-    return .stated
-  let fail {α} : MetaM α := throwError
-    "the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:{Witness.shown e}"
+  let fail {α} : MetaM α :=
+    throwError "the claim is not `∃ t, Q t ∧ ConcreteTree t D`:{Witness.shown e}"
   let .app (.app (.const ``Exists [.succ .zero]) α) (.lam _ _ body _) := e | fail
   let .app (.app (.const ``And []) _) c := body | fail
-  let commits (k : Name) := c.isAppOfArity k 2 && c.appFn!.appArg! == .bvar 0 && c.appArg! == d
-  if α == Witness.treeTy && commits ``ConcreteTree then return .tree
-  if α == mkConst ``Nat && commits ``ConcreteNat then return .nat
-  fail
+  unless α == Witness.treeTy && c.isAppOfArity ``ConcreteTree 2 &&
+      c.appFn!.appArg! == .bvar 0 && c.appArg! == d do fail
 
-/-- The witness of a proof of an existential: `Exists.intro α p W h` with `W` a numeral or a
-witness term. -/
-def extract (value : Expr) : Except String Extracted :=
+/-- The witness of a proof `Exists.intro Tree p W h`, read as a `Dag`. -/
+def extract (env : Environment) (value : Expr) : Except String Witness.Dag :=
   match value.consumeMData with
   | .app (.app (.app (.app (.const ``Exists.intro [.succ .zero]) α) _) w) _ =>
-    if α == mkConst ``Nat then
-      match numeral? w with
-      | some n => .ok (.nat n)
-      | none => .error "the witness is not a numeral"
-    else if α == Witness.treeTy then .tree <$> Witness.readDag w
-    else .error "the witness is neither a number nor a tree"
+    if α == Witness.treeTy then Witness.readDag env w
+    else .error "the witness is not a tree"
   | _ => .error "the proof is not `Exists.intro` with the witness written out"
 
-/-- Check that the theorem `decl` proves `claim D` with `D` a numeral below `2 ^ 256`, using
-only the standard axioms. The claim must have one of the forms of `Shape`; for an existential
-claim, the proof must write its witness, which is returned. `claim` must be closed. -/
-def check (decl : Name) (claim : Expr) : MetaM (Nat × Extracted) := do
+/-- Check that the theorem `decl` proves `claim D` with `D` a numeral, using only the standard
+axioms, that the claim is `∃ t : Tree, Q t ∧ ConcreteTree t D`, and that the proof writes its
+witness out. Returns `D` and the witness. `claim` must be closed. -/
+def check (decl : Name) (claim : Expr) : MetaM (Nat × Witness.Dag) := do
   let some info := (← getEnv).find? decl
     | throwError "`{decl}` not found"
   let .thmInfo thm := info
@@ -124,22 +95,14 @@ def check (decl : Name) (claim : Expr) : MetaM (Nat × Extracted) := do
     throwError "`{decl}` does not prove the expected claim:{Witness.shown info.type}"
   let some d := numeral? dE
     | throwError "the digest in `{decl}` is not a numeral:{Witness.shown dE}"
-  unless d < 2 ^ 256 do throwError "the digest {d} is not below 2 ^ 256"
-  let sh ← shape info.type dE
-  if sh matches .stated then return (d, .stated)
-  let w ← match extract thm.value with
-    | .ok w => pure w
+  checkShape info.type dE
+  let g ← match extract (← getEnv) thm.value with
+    | .ok g => pure g
     | .error msg => throwError "`{decl}`: {msg}"
   -- The kernel has checked this; recomputing it guards the reading of the witness.
-  let d' := match w with
-    | .tree g => some g.digest
-    | .nat n => some (Tree.ofNat n).digest
-    | .stated => none
-  unless d' == some d do
-    throwError "`{decl}`: the witness read has digest {(d'.map hexDigest).getD "none"}, not {hexDigest d}"
-  match sh, w with
-  | .tree, .tree _ | .nat, .nat _ => return (d, w)
-  | _, _ => throwError "`{decl}`: the witness has the wrong type"
+  unless g.digest == d do
+    throwError "`{decl}`: the witness read has digest {hexDigest g.digest}, not {hexDigest d}"
+  return (d, g)
 
 /-- `#check_claim thm : claim` runs `check` with `claim` elaborated here. -/
 elab "#check_claim " id:ident " : " claim:term : command => do
@@ -150,11 +113,8 @@ elab "#check_claim " id:ident " : " claim:term : command => do
     let e ← instantiateMVars e
     if e.hasMVar || e.hasFVar then throwError "the claim must be closed"
     return e
-  let (d, w) ← liftTermElabM <| check decl claim
-  let w := match w with
-    | .stated => m!""
-    | .nat n => m!"; witness {n}"
-    | .tree g => m!"; witness of {g.nodes.size} distinct nodes, {g.leaves} leaves"
-  logInfo m!"accepted: `{decl}` commits to {hexDigest d}{w}"
+  let (d, g) ← liftTermElabM <| check decl claim
+  logInfo m!"accepted: `{decl}` commits to {hexDigest d}; witness of {g.nodes.size} distinct \
+    nodes, {g.leaves} leaves"
 
 end Concrete.Check
