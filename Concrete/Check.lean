@@ -1,6 +1,5 @@
 import Lean
 import Concrete.Basic
-import Concrete.Hex
 import Concrete.Witness
 
 /-!
@@ -136,7 +135,8 @@ def check (decl : Name) (claim : Expr) : MetaM (Nat × Extracted) := do
     | .tree g => some g.digest
     | .nat n => some (Tree.ofNat n).digest
     | .stated => none
-  unless d' == some d do throwError "`{decl}`: the witness read has digest {d'}, not {d}"
+  unless d' == some d do
+    throwError "`{decl}`: the witness read has digest {(d'.map hexDigest).getD "none"}, not {hexDigest d}"
   match sh, w with
   | .tree, .tree _ | .nat, .nat _ => return (d, w)
   | _, _ => throwError "`{decl}`: the witness has the wrong type"
@@ -154,7 +154,7 @@ elab "#check_claim " id:ident " : " claim:term : command => do
   let w := match w with
     | .stated => m!""
     | .nat n => m!"; witness {n}"
-    | .tree g => m!"; witness of {g.nodes.size} distinct nodes, {g.leaves} leaves, digest {g.digest}"
-  logInfo m!"accepted: `{decl}` commits to {d} (SHA3-256 {toHex d}){w}"
+    | .tree g => m!"; witness of {g.nodes.size} distinct nodes, {g.leaves} leaves"
+  logInfo m!"accepted: `{decl}` commits to {hexDigest d}{w}"
 
 end Concrete.Check

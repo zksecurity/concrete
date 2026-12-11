@@ -12,14 +12,14 @@ open Lean Concrete Concrete.Witness
 def Erased (D : Nat) : Prop := ∃ x : Nat, x < 2 ∧ ConcreteTree (Tree.ofNat (x * 0 + 1000003)) D
 
 theorem erased : Erased
-    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
   ⟨0, by decide, ConcreteTest.factor_digest⟩
 
 /-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
   ∃ x,
     x < 2 ∧
       ConcreteTree (Tree.ofNat (x * 0 + 1000003))
-        25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
+        102178693752656498536310816066277983738366884439663143748909570233255299725369 -/
 #guard_msgs in
 #check_claim erased : Erased
 
@@ -27,12 +27,12 @@ theorem erased : Erased
 def Wrapped (D : Nat) : Prop := ∃ x : Tree, True ∧ ConcreteTree (.node [x, x]) D
 
 theorem wrapped : Wrapped
-    73194352349212565943320758969668268169960885513330737107680950073938759667596 :=
+    0x8c4fa02d3bcf2907f8282bf4b090cd63ee9c606d96320bd1a1f6f54a0b89d2a1 :=
   ⟨witness% .leaf [1], trivial, by decide +kernel⟩
 
 /-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
   ∃ x,
-    True ∧ ConcreteTree (Tree.node [x, x]) 73194352349212565943320758969668268169960885513330737107680950073938759667596 -/
+    True ∧ ConcreteTree (Tree.node [x, x]) 63464485218686519250057806435137725800222152146833780738588244707977164608161 -/
 #guard_msgs in
 #check_claim wrapped : Wrapped
 
@@ -40,11 +40,11 @@ theorem wrapped : Wrapped
 def Buried (D : Nat) : Prop := True ∧ ConcreteTest.Limits.LeastClaim D
 
 theorem buried : Buried
-    67429889897984932229907236798772346361021034223543145448016477608145668069808 :=
+    0xb0d9a00f8e6cc967a727bfc57599afd92888b17085c6dd3687b1707f17f71395 :=
   ⟨trivial, ConcreteTest.Limits.least⟩
 
 /-- error: unsupported claim:
-  True ∧ Limits.LeastClaim 67429889897984932229907236798772346361021034223543145448016477608145668069808 -/
+  True ∧ Limits.LeastClaim 79991571862525577935860017401439163677291321823825149352355060089855560586133 -/
 #guard_msgs in
 #check_claim buried : Buried
 
@@ -52,7 +52,7 @@ theorem buried : Buried
 @[irreducible] def Hidden (D : Nat) : Prop := ConcreteTest.FactorClaim D
 
 theorem hidden : Hidden
-    25882247542220463630622755675140761843051357254717402168318829457893460797409 := by
+    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 := by
   unfold Hidden; exact ConcreteTest.factor
 
 /-- error: `ConcreteTest.Shapes.hidden`: the proof is not `Exists.intro` with the witness written out -/
@@ -69,11 +69,11 @@ def Program.encode : Program → Tree
 def Typed (D : Nat) : Prop := ∃ p : Program, True ∧ ConcreteTree p.encode D
 
 theorem typed : Typed
-    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
   ⟨.stop, trivial, ConcreteTest.factor_digest⟩
 
 /-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D` or `∃ n, Q n ∧ ConcreteNat n D`:
-  ∃ p, True ∧ ConcreteTree p.encode 25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
+  ∃ p, True ∧ ConcreteTree p.encode 102178693752656498536310816066277983738366884439663143748909570233255299725369 -/
 #guard_msgs in
 #check_claim typed : Typed
 
@@ -85,10 +85,10 @@ def Program.decode : Tree → Option Program
 def ProgramClaim : Nat → Prop := ClaimTree fun t => (Program.decode t).isSome
 
 theorem program : ProgramClaim
-    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
   ⟨witness% Program.encode .stop, by decide +kernel, by concrete_tree⟩
 
-/-- info: accepted: `ConcreteTest.Shapes.program` commits to 25882247542220463630622755675140761843051357254717402168318829457893460797409 (SHA3-256 e1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839); witness of 1 distinct nodes, 1 leaves, digest 25882247542220463630622755675140761843051357254717402168318829457893460797409 -/
+/-- info: accepted: `ConcreteTest.Shapes.program` commits to 0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839; witness of 1 distinct nodes, 1 leaves -/
 #guard_msgs in
 #check_claim program : ProgramClaim
 

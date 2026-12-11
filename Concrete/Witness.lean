@@ -238,7 +238,7 @@ elab "concrete_tree" : tactic => liftMetaFinishingTactic fun g => do
   let ty ← whnfR (← instantiateMVars (← g.getType))
   let_expr ConcreteTree w D := ty | throwError "the goal is not `ConcreteTree W D`"
   let (d, p) ← (prove w).run' {}
-  unless ← isDefEq D (mkNatLit d) do throwError "the digest of the witness is {d}"
+  unless ← isDefEq D (mkNatLit d) do throwError "the digest of the witness is {hexDigest d}"
   g.assign p
 
 end Concrete.Witness

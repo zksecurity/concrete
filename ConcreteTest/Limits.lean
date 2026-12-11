@@ -30,7 +30,7 @@ theorem exists_least {P : Nat → Prop} (h : ∃ n, P n) : ∃ m, P m ∧ ∀ y,
 def LeastClaim (D : Nat) : Prop := ∃ m, (∀ y, ConcreteNat y D → m ≤ y) ∧ ConcreteNat m D
 
 theorem least : LeastClaim
-    67429889897984932229907236798772346361021034223543145448016477608145668069808 :=
+    0xb0d9a00f8e6cc967a727bfc57599afd92888b17085c6dd3687b1707f17f71395 :=
   have ⟨m, h, hl⟩ := exists_least ⟨2 ^ 300 + 12345, by decide +kernel⟩
   ⟨m, hl, h⟩
 
@@ -47,7 +47,7 @@ can restate it, and the digest is not evidence of who first computed it. -/
 def NontrivialClaim : Nat → Prop := ClaimNat (fun n => 1 < n)
 
 theorem reuse : NontrivialClaim
-    25882247542220463630622755675140761843051357254717402168318829457893460797409 := by
+    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 := by
   obtain ⟨n, hn, hd⟩ := factor
   exact ⟨n, hn.1, hd⟩
 
@@ -56,10 +56,10 @@ theorem reuse : NontrivialClaim
 #check_claim reuse : NontrivialClaim
 
 theorem restated : NontrivialClaim
-    25882247542220463630622755675140761843051357254717402168318829457893460797409 :=
+    0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839 :=
   ⟨1000003, by decide, factor_digest⟩
 
-/-- info: accepted: `ConcreteTest.Limits.restated` commits to 25882247542220463630622755675140761843051357254717402168318829457893460797409 (SHA3-256 e1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839); witness 1000003 -/
+/-- info: accepted: `ConcreteTest.Limits.restated` commits to 0xe1e717595d97e2731d988d8292df215908c807e93de84c050df1adc53dd53839; witness 1000003 -/
 #guard_msgs in
 #check_claim restated : NontrivialClaim
 
@@ -85,13 +85,13 @@ theorem root_spec (n : Nat) : ConcreteTree (doubleTree n) (root n) := by
 def SharedClaim (D : Nat) : Prop := ConcreteTree (doubleTree 40) D
 
 theorem shared : SharedClaim
-    42582268973898160267595871300891716990546286417394019966530574457494927894273 := by
+    0x01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e := by
   have h : root 40 =
-      42582268973898160267595871300891716990546286417394019966530574457494927894273 := by
+      0x01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e := by
     decide +kernel
   exact h ▸ root_spec 40
 
-/-- info: accepted: `ConcreteTest.Limits.shared` commits to 42582268973898160267595871300891716990546286417394019966530574457494927894273 (SHA3-256 01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e) -/
+/-- info: accepted: `ConcreteTest.Limits.shared` commits to 0x01e7842be100510727ad4649acfa27e1db29c71006c57bac56c9d0e1cbb5245e -/
 #guard_msgs in
 #check_claim shared : SharedClaim
 

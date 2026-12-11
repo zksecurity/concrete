@@ -2,7 +2,8 @@
 /-!
 # Numbers as byte strings
 
-Little-endian conversion between natural numbers and byte strings.
+Conversion between natural numbers and byte strings, lowest byte first (`le`) or highest byte
+first (`be`).
 -/
 
 namespace Concrete
@@ -62,6 +63,39 @@ theorem leValue_append (a b : List Byte) :
 theorem leValue_inj {a b : List Byte} (hl : a.length = b.length) (hv : leValue a = leValue b) :
     a = b := by
   rw [← leBytes_leValue a, ← leBytes_leValue b, hl, hv]
+
+theorem leValue_lt (bs : List Byte) : leValue bs < 256 ^ bs.length := by
+  induction bs with
+  | nil => decide
+  | cons b bs ih =>
+    have hb := b.isLt
+    change b.toNat + 256 * leValue bs < 256 ^ (bs.length + 1)
+    rw [Nat.pow_succ]
+    omega
+
+theorem leBytes_mod (k n : Nat) : leBytes k (n % 256 ^ k) = leBytes k n := by
+  have h := leBytes_leValue (leBytes k n)
+  rw [length_leBytes, leValue_leBytes_mod] at h
+  exact h
+
+/-- The `k` low bytes of `n`, highest first. -/
+def beBytes (k n : Nat) : List Byte := (leBytes k n).reverse
+
+/-- The number with the given bytes, highest first. -/
+def beValue (bs : List Byte) : Nat := leValue bs.reverse
+
+theorem length_beBytes (k n : Nat) : (beBytes k n).length = k := by
+  rw [beBytes, List.length_reverse, length_leBytes]
+
+theorem beValue_beBytes {k n : Nat} (h : n < 256 ^ k) : beValue (beBytes k n) = n := by
+  rw [beValue, beBytes, List.reverse_reverse, leValue_leBytes h]
+
+theorem beBytes_beValue (bs : List Byte) : beBytes bs.length (beValue bs) = bs := by
+  rw [beBytes, beValue, ← List.length_reverse, leBytes_leValue, List.reverse_reverse]
+
+theorem beValue_lt (bs : List Byte) : beValue bs < 256 ^ bs.length := by
+  rw [beValue, ← List.length_reverse]
+  exact leValue_lt _
 
 /-- Number of bytes of `n`, by repeated division, with `f` steps at most. -/
 def byteLenAux : Nat → Nat → Nat
