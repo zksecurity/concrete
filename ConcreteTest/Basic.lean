@@ -6,21 +6,23 @@ namespace ConcreteTest
 
 open Concrete
 
-/-- A number below `2 ^ 32` as a leaf: its 4 bytes, highest first. -/
+/-- A number below `2 ^ 32` as a leaf: its 4 bytes, highest first. Larger numbers wrap, so a
+claim about `num m` also states `m < 2 ^ 32`. -/
 def num (n : Nat) : Tree := .leaf (beBytes 4 n)
 
 /-- `m` is a proper factor of `1000003 * 999983`. -/
 def HasFactor (m : Nat) : Prop := 1 < m ∧ m < 1000003 * 999983 ∧ (1000003 * 999983) % m = 0
 
 /-- A leaf holding a proper factor, with digest `D`. -/
-def FactorClaim (D : Nat) : Prop := ∃ t, (∃ m, t = num m ∧ HasFactor m) ∧ ConcreteTree t D
+def FactorClaim (D : Nat) : Prop :=
+  ∃ t, (∃ m, t = num m ∧ m < 2 ^ 32 ∧ HasFactor m) ∧ ConcreteTree t D
 
 theorem factor_digest : ConcreteTree (num 1000003)
     0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 := by decide +kernel
 
 theorem factor : FactorClaim
     0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
-  ⟨witness% num 1000003, ⟨1000003, rfl, by unfold HasFactor; decide⟩, by concrete_tree⟩
+  ⟨witness% num 1000003, ⟨1000003, rfl, by decide, by unfold HasFactor; decide⟩, by concrete_tree⟩
 
 /-- info: accepted: `ConcreteTest.factor` commits to 0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2; witness of 1 distinct nodes, 1 leaves -/
 #guard_msgs in

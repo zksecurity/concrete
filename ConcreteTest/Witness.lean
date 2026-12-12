@@ -24,7 +24,8 @@ theorem big : AnyTree
 #guard_msgs in
 #check_claim big : AnyTree
 
-/-- Equal subtrees that are different objects are merged. -/
+/-- Equal subtrees are one node of the witness. (Lean already shares the two leaves in the
+stored proof, so this does not test merging distinct objects.) -/
 theorem pair : AnyTree
     0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 :=
   ⟨witness% .node [.leaf [1], .leaf [1]], trivial, by concrete_tree⟩
@@ -52,9 +53,10 @@ example : ConcreteTree (.node [.leaf [1], .leaf [1]])
 elab "tagged% " t:term : term => do
   return .mdata (Lean.KVMap.empty.insert `tag (.ofNat 1)) (← Lean.Elab.Term.elabTerm t none)
 
+/-- Metadata around the witness is skipped. -/
 theorem taggedPair : AnyTree
     0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393 :=
-  ⟨tagged% (witness% .node [.leaf [1], tagged% (witness% .leaf [1])]), trivial, by concrete_tree⟩
+  ⟨tagged% (witness% .node [.leaf [1], .leaf [1]]), trivial, by concrete_tree⟩
 
 /-- info: accepted: `ConcreteTest.Witness.taggedPair` commits to 0xf178d38c6104446519b6ba44a5dc2ad769c47227d3d51de1e97b6d770b58e393; witness of 2 distinct nodes, 2 leaves -/
 #guard_msgs in

@@ -27,7 +27,11 @@ jobs:
           fi
       - name: Replay with leanchecker
         run: |
-          # One module per run: the v4.36.0 leanchecker crashes on some sets of several modules.
+          # One module per run: the v4.36.0 leanchecker crashes on some sets of several modules,
+          # and on the root modules, which may only import.
+          if grep -vE '^(import .*)?$' Concrete.lean ConcreteTest.lean; then
+            echo "root modules may only import" >&2; exit 1
+          fi
           checker="$(dirname "$(elan which lean)")/leanchecker"
           for m in $(git ls-files 'Concrete/*.lean' 'ConcreteTest/*.lean' | sed 's/\.lean$//; s#/#.#g'); do
             lake env "$checker" "$m"

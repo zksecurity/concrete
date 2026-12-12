@@ -44,12 +44,13 @@ A new claim about the factor, proved from `factor` without naming the factor, is
 with the factor written, it is accepted: the witness of an accepted claim is public, so anyone
 can restate it, and the digest is not evidence of who first computed it. -/
 
-def NontrivialClaim (D : Nat) : Prop := ∃ t, (∃ m, t = num m ∧ 1 < m) ∧ ConcreteTree t D
+def NontrivialClaim (D : Nat) : Prop :=
+  ∃ t, (∃ m, t = num m ∧ m < 2 ^ 32 ∧ 1 < m) ∧ ConcreteTree t D
 
 theorem reuse : NontrivialClaim
     0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 := by
   obtain ⟨t, ⟨m, rfl, hm⟩, hd⟩ := factor
-  exact ⟨num m, ⟨m, rfl, hm.1⟩, hd⟩
+  exact ⟨num m, ⟨m, rfl, hm.1, hm.2.1⟩, hd⟩
 
 /-- error: `ConcreteTest.Limits.reuse`: the proof is not `Exists.intro` with the witness written out -/
 #guard_msgs in
@@ -57,7 +58,7 @@ theorem reuse : NontrivialClaim
 
 theorem restated : NontrivialClaim
     0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
-  ⟨witness% num 1000003, ⟨1000003, rfl, by decide⟩, factor_digest⟩
+  ⟨witness% num 1000003, ⟨1000003, rfl, by decide, by decide⟩, factor_digest⟩
 
 /-- info: accepted: `ConcreteTest.Limits.restated` commits to 0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2; witness of 1 distinct nodes, 1 leaves -/
 #guard_msgs in
