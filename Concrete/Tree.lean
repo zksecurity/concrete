@@ -5,21 +5,34 @@ import Concrete.Bytes
 # Trees of bytes and their digests
 
 A `Tree` is a leaf holding a byte string, or a node holding an ordered list of sub-trees. Its
-digest is a Merkle hash with SHA3-256:
+digest is a Merkle hash with SHA3-256 of framed messages, `len ‖ tag ‖ payload`, where `len` is
+the payload's length in 8 bytes, highest first:
 
-* a leaf holding `bs` hashes `0x00 ‖ bs`;
-* a node hashes `0x01 ‖ d₁ ‖ … ‖ dₖ`, where `dᵢ` are the 32-byte digests of its children.
+* a leaf holding `bs` hashes `len ‖ 0x00 ‖ bs`;
+* a node hashes `len ‖ 0x01 ‖ d₁ ‖ … ‖ dₖ`, where `dᵢ` are the 32-byte digests of its children.
 
-`Tree.digest_located`: two trees with the same digest are equal, or two of the inputs hashed
+A payload must have fewer than `2 ^ 64` bytes, and a tree containing a longer one has no digest.
+Then the length field is exact, so no message is a prefix of a longer one. A digest is the 32 output
+bytes of SHA3-256 read highest first, so its hexadecimal numeral is the usual SHA3-256 notation.
+
+`Tree.digest?_located`: two trees with the same digest are equal, or two of the messages hashed
 along the way, one from each tree, are different and have the same SHA3-256 hash.
 -/
 
 namespace Concrete
 
-/-- SHA3-256 of a byte string, as a little-endian number below `2 ^ 256`. -/
-def sha3 (bs : List Byte) : Nat := Sha3.hash bs.length (leValue bs) % 2 ^ 256
+/-- The 32 output bytes of the packed sponge, whose output has them lowest first, read highest
+first. -/
+def ofSponge (h : Nat) : Nat := beValue (leBytes 32 h)
 
-theorem sha3_lt (bs : List Byte) : sha3 bs < 2 ^ 256 := Nat.mod_lt _ (by decide)
+theorem ofSponge_lt (h : Nat) : ofSponge h < 2 ^ 256 := by
+  have := beValue_lt (leBytes 32 h)
+  rwa [length_leBytes] at this
+
+/-- SHA3-256 of a byte string. -/
+def sha3 (bs : List Byte) : Nat := ofSponge (Sha3.hash bs.length (leValue bs))
+
+theorem sha3_lt (bs : List Byte) : sha3 bs < 2 ^ 256 := ofSponge_lt _
 
 inductive Tree where
   /-- A byte string. -/
@@ -27,79 +40,125 @@ inductive Tree where
   /-- An ordered list of sub-trees. -/
   | node (children : List Tree)
 
-/-! The first byte of the hash input of each kind of tree. -/
+/-! The tag byte of each kind of tree. -/
 namespace Tag
 def leaf : Byte := 0
 def node : Byte := 1
 end Tag
 
+/-- The message hashed for a payload: its length in 8 bytes, highest first, the tag, the
+payload. -/
+def frame (tag : Byte) (payload : List Byte) : List Byte :=
+  beBytes 8 payload.length ++ tag :: payload
+
+/-- SHA3-256 of the framed payload, or `none` if the payload has `2 ^ 64` bytes or more. -/
+def hashFrame? (tag : Byte) (payload : List Byte) : Option Nat :=
+  if payload.length < 2 ^ 64 then some (sha3 (frame tag payload)) else none
+
+/-- The digest of a node whose children have the digests `ds`. -/
+def nodeDigest? (ds : List Nat) : Option Nat := hashFrame? Tag.node (ds.flatMap (beBytes 32))
+
 mutual
-/-- The digest of a tree. A node's hash input is computed as a number: its tag byte, then the
-digests of the children as 32 little-endian bytes each (`Tree.digest_eq` states the bytes). -/
-def Tree.digest : Tree → Nat
-  | .leaf bs => sha3 (Tag.leaf :: bs)
-  | .node cs => Sha3.hash (1 + 32 * cs.length) (1 + 256 * Tree.packDigests cs) % 2 ^ 256
-/-- The digests of a list of trees as one number, 32 bytes each, first lowest. -/
-def Tree.packDigests : List Tree → Nat
-  | [] => 0
-  | c :: cs => c.digest + 2 ^ 256 * Tree.packDigests cs
+/-- The digest of a tree, or `none` if it contains a payload of `2 ^ 64` bytes or more. -/
+def Tree.digest? : Tree → Option Nat
+  | .leaf bs => hashFrame? Tag.leaf bs
+  | .node cs => (Tree.digests? cs).bind nodeDigest?
+/-- The digests of a list of trees, or `none` if one has none. -/
+def Tree.digests? : List Tree → Option (List Nat)
+  | [] => some []
+  | c :: cs => (c.digest?).bind fun d => (Tree.digests? cs).map (d :: ·)
 end
 
-/-- The digests of a list of trees, 32 bytes each, concatenated. -/
-def Tree.digestBytes (cs : List Tree) : List Byte := (cs.map Tree.digest).flatMap (leBytes 32)
+theorem Tree.digest?_node (cs : List Tree) :
+    (Tree.node cs).digest? = (Tree.digests? cs).bind nodeDigest? := by
+  rw [Tree.digest?]
 
-theorem Tree.digestBytes_cons (c : Tree) (cs : List Tree) :
-    Tree.digestBytes (c :: cs) = leBytes 32 c.digest ++ Tree.digestBytes cs := rfl
+theorem Tree.digests?_nil : Tree.digests? [] = some [] := by rw [Tree.digests?]
 
-/-- The hash input of a tree. -/
-def Tree.input : Tree → List Byte
-  | .leaf bs => Tag.leaf :: bs
-  | .node cs => Tag.node :: Tree.digestBytes cs
+theorem Tree.digests?_cons {c : Tree} {cs : List Tree} {d : Nat} {ds : List Nat}
+    (h : c.digest? = some d) (hs : Tree.digests? cs = some ds) :
+    Tree.digests? (c :: cs) = some (d :: ds) := by
+  rw [Tree.digests?, h, hs]; rfl
 
-
-
-theorem Tree.digest_lt (t : Tree) : t.digest < 2 ^ 256 := by
-  cases t <;> rw [Tree.digest]
-  · exact sha3_lt _
-  · exact Nat.mod_lt _ (by decide)
-
-private theorem digestBytes_spec (cs : List Tree) :
-    (Tree.digestBytes cs).length = 32 * cs.length ∧
-      leValue (Tree.digestBytes cs) = Tree.packDigests cs := by
-  induction cs with
-  | nil => exact ⟨rfl, rfl⟩
-  | cons c cs ih =>
-    rw [Tree.digestBytes_cons, List.length_append, length_leBytes, leValue_append,
-      length_leBytes, leValue_leBytes (Tree.digest_lt c), ih.1, ih.2, Tree.packDigests,
-      List.length_cons]
-    exact ⟨by omega, by rw [show (256 : Nat) ^ 32 = 2 ^ 256 by decide]⟩
-
-theorem Tree.digest_eq (t : Tree) : t.digest = sha3 t.input := by
-  cases t with
-  | leaf bs => rfl
-  | node cs =>
-    obtain ⟨hl, hv⟩ := digestBytes_spec cs
-    rw [Tree.digest, Tree.input, sha3, List.length_cons, hl]
-    change _ = Sha3.hash _ (Tag.node.toNat + 256 * leValue (Tree.digestBytes cs)) % _
-    rw [hv]
-    congr 2
-    omega
+/-- A node has digest `D` when its children have the digests `ds` and `nodeDigest? ds = D`. -/
+theorem Tree.digest?_of_children {cs : List Tree} {ds : List Nat} {D : Nat}
+    (h : Tree.digests? cs = some ds) (hd : nodeDigest? ds = some D) :
+    (Tree.node cs).digest? = some D := by
+  rw [Tree.digest?_node, h]; exact hd
 
 /-! ## Binding -/
 
+theorem hashFrame?_eq {tag : Byte} {p : List Byte} {D : Nat} (h : hashFrame? tag p = some D) :
+    sha3 (frame tag p) = D := by
+  unfold hashFrame? at h
+  split at h
+  · exact Option.some.inj h
+  · exact absurd h (by simp)
+
+theorem hashFrame?_lt {tag : Byte} {p : List Byte} {D : Nat} (h : hashFrame? tag p = some D) :
+    D < 2 ^ 256 := hashFrame?_eq h ▸ sha3_lt _
+
+theorem Tree.digest?_lt {t : Tree} {D : Nat} (h : t.digest? = some D) : D < 2 ^ 256 := by
+  cases t with
+  | leaf bs => exact hashFrame?_lt h
+  | node cs =>
+    rw [Tree.digest?_node] at h
+    obtain ⟨ds, -, hd⟩ := Option.bind_eq_some_iff.mp h
+    exact hashFrame?_lt hd
+
+theorem Tree.digests?_lt {cs : List Tree} {ds : List Nat} (h : Tree.digests? cs = some ds) :
+    ∀ d ∈ ds, d < 2 ^ 256 := by
+  induction cs generalizing ds with
+  | nil => rw [Tree.digests?_nil] at h; cases h; simp
+  | cons c cs ih =>
+    rw [Tree.digests?] at h
+    obtain ⟨d, hd, hs⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ds', hs', rfl⟩ := Option.map_eq_some_iff.mp hs
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact Tree.digest?_lt hd
+    · exact ih hs' x hx
+
+theorem frame_inj {a b : Byte} {p q : List Byte} (h : frame a p = frame b q) : a = b ∧ p = q := by
+  obtain ⟨-, h⟩ := List.append_inj h (by rw [length_beBytes, length_beBytes])
+  exact List.cons.inj h
+
+theorem flatMap_beBytes_inj {ds ds' : List Nat} (h : ∀ d ∈ ds, d < 2 ^ 256)
+    (h' : ∀ d ∈ ds', d < 2 ^ 256) (he : ds.flatMap (beBytes 32) = ds'.flatMap (beBytes 32)) :
+    ds = ds' := by
+  induction ds generalizing ds' with
+  | nil =>
+    cases ds' with
+    | nil => rfl
+    | cons d ds' =>
+      have := congrArg List.length he
+      simp [length_beBytes] at this
+      omega
+  | cons d ds ih =>
+    cases ds' with
+    | nil =>
+      have := congrArg List.length he
+      simp [length_beBytes] at this
+    | cons d' ds' =>
+      rw [List.flatMap_cons, List.flatMap_cons] at he
+      obtain ⟨hd, hs⟩ := List.append_inj he (by rw [length_beBytes, length_beBytes])
+      have hdd : d = d' := by
+        rw [← beValue_beBytes (k := 32) (h d (by simp)),
+          ← beValue_beBytes (k := 32) (h' d' (by simp)), hd]
+      rw [hdd, ih (fun x hx => h x (by simp [hx])) (fun x hx => h' x (by simp [hx])) hs]
+
 mutual
-/-- Every input hashed while computing the digest of a tree. -/
+/-- Every message hashed while computing the digest of a tree. -/
 def Tree.inputs : Tree → List (List Byte)
-  | .leaf bs => [Tag.leaf :: bs]
-  | .node cs => (Tag.node :: Tree.digestBytes cs) :: Tree.inputsList cs
-/-- Every input hashed while computing the digests of a list of trees. -/
+  | .leaf bs => [frame Tag.leaf bs]
+  | .node cs =>
+    (Tree.digests? cs).toList.map (fun ds => frame Tag.node (ds.flatMap (beBytes 32))) ++
+      Tree.inputsList cs
+/-- Every message hashed while computing the digests of a list of trees. -/
 def Tree.inputsList : List Tree → List (List Byte)
   | [] => []
   | c :: cs => c.inputs ++ Tree.inputsList cs
 end
-
-theorem Tree.input_mem (t : Tree) : t.input ∈ t.inputs := by
-  cases t <;> simp [Tree.input, Tree.inputs]
 
 /-- A SHA3-256 collision with one input from `A` and the other from `B`. -/
 def CollidesIn (A B : List (List Byte)) : Prop :=
@@ -110,101 +169,87 @@ theorem CollidesIn.mono {A B A' B' : List (List Byte)} (h : CollidesIn A B)
   obtain ⟨x, hx, y, hy, hne, he⟩ := h
   exact ⟨x, hA x hx, y, hB y hy, hne, he⟩
 
-private theorem leBytes_digest_inj {t t' : Tree}
-    (h : leBytes 32 t.digest = leBytes 32 t'.digest) : t.digest = t'.digest := by
-  have ht := leValue_leBytes (k := 32) (Tree.digest_lt t)
-  have ht' := leValue_leBytes (k := 32) (Tree.digest_lt t')
-  rw [← ht, ← ht', h]
+/-- The tag and payload of a tree with a digest, its message among its inputs. -/
+private theorem Tree.message {t : Tree} {D : Nat} (h : t.digest? = some D) :
+    ∃ tag p, sha3 (frame tag p) = D ∧ frame tag p ∈ t.inputs ∧
+      (∀ bs, t = .leaf bs → tag = Tag.leaf ∧ p = bs) ∧
+      (∀ cs, t = .node cs → tag = Tag.node ∧
+        ∃ ds, Tree.digests? cs = some ds ∧ p = ds.flatMap (beBytes 32)) := by
+  cases t with
+  | leaf bs =>
+    exact ⟨_, _, hashFrame?_eq h, by simp [Tree.inputs], fun _ e => ⟨rfl, Tree.leaf.inj e⟩,
+      fun _ e => Tree.noConfusion e⟩
+  | node cs =>
+    rw [Tree.digest?_node] at h
+    obtain ⟨ds, hs, hd⟩ := Option.bind_eq_some_iff.mp h
+    refine ⟨_, _, hashFrame?_eq hd, by simp [Tree.inputs, hs], fun _ e => Tree.noConfusion e, ?_⟩
+    intro _ e
+    cases Tree.node.inj e
+    exact ⟨rfl, ds, hs, rfl⟩
 
 private theorem tags_ne : Tag.leaf ≠ Tag.node := by decide
 
-private theorem digestBytes_length (cs : List Tree) :
-    (Tree.digestBytes cs).length = 32 * cs.length := (digestBytes_spec cs).1
-
 mutual
-/-- Two trees with the same digest are equal, or two of the inputs hashed along the way, one
+/-- Two trees with the same digest are equal, or two of the messages hashed along the way, one
 from each tree, are different and have the same SHA3-256 hash. -/
-theorem Tree.digest_located (t t' : Tree) (h : t.digest = t'.digest) :
-    t = t' ∨ CollidesIn t.inputs t'.inputs := by
-  by_cases hi : t.input = t'.input
-  · cases t <;> cases t' <;> simp only [Tree.input, List.cons.injEq] at hi
-    · exact Or.inl (congrArg Tree.leaf hi.2)
-    · exact (tags_ne hi.1).elim
-    · exact (tags_ne hi.1.symm).elim
-    · rename_i cs cs'
-      rcases Tree.digestBytes_located cs cs' hi.2 with he | hc
-      · exact Or.inl (congrArg Tree.node he)
-      · refine Or.inr (hc.mono ?_ ?_) <;>
-          exact fun x hx => by simp [Tree.inputs, hx]
-  · refine Or.inr ⟨t.input, t.input_mem, t'.input, t'.input_mem, hi, ?_⟩
-    rw [← Tree.digest_eq, ← Tree.digest_eq, h]
+theorem Tree.digest?_located (t t' : Tree) {D : Nat} (h : t.digest? = some D)
+    (h' : t'.digest? = some D) : t = t' ∨ CollidesIn t.inputs t'.inputs := by
+  obtain ⟨g, p, he, hm, hl, hn⟩ := Tree.message h
+  obtain ⟨g', p', he', hm', hl', hn'⟩ := Tree.message h'
+  by_cases hf : frame g p = frame g' p'
+  · obtain ⟨hg, hp⟩ := frame_inj hf
+    match t, t' with
+    | .leaf bs, .leaf bs' =>
+      obtain ⟨-, rfl⟩ := hl bs rfl
+      obtain ⟨-, rfl⟩ := hl' bs' rfl
+      exact Or.inl (congrArg Tree.leaf hp)
+    | .leaf bs, .node cs' =>
+      exact absurd ((hl bs rfl).1.symm.trans (hg.trans (hn' cs' rfl).1)) tags_ne
+    | .node cs, .leaf bs' =>
+      exact absurd ((hl' bs' rfl).1.symm.trans (hg.symm.trans (hn cs rfl).1)) tags_ne
+    | .node cs, .node cs' =>
+      obtain ⟨-, ds, hs, rfl⟩ := hn cs rfl
+      obtain ⟨-, ds', hs', rfl⟩ := hn' cs' rfl
+      have hds := flatMap_beBytes_inj (Tree.digests?_lt hs) (Tree.digests?_lt hs') hp
+      subst hds
+      rcases Tree.digests?_located cs cs' hs hs' with rfl | hc
+      · exact Or.inl rfl
+      · refine Or.inr (hc.mono ?_ ?_) <;> exact fun x hx => by simp [Tree.inputs, hx]
+  · exact Or.inr ⟨_, hm, _, hm', hf, he.trans he'.symm⟩
 
-/-- Two lists of trees with the same concatenated digests are equal, or two of the inputs
-hashed along the way, one from each list, are different and have the same SHA3-256 hash. -/
-theorem Tree.digestBytes_located (cs cs' : List Tree)
-    (h : Tree.digestBytes cs = Tree.digestBytes cs') :
+/-- Two lists of trees with the same digests are equal, or two of the messages hashed along the
+way, one from each list, are different and have the same SHA3-256 hash. -/
+theorem Tree.digests?_located (cs cs' : List Tree) {ds : List Nat}
+    (h : Tree.digests? cs = some ds) (h' : Tree.digests? cs' = some ds) :
     cs = cs' ∨ CollidesIn (Tree.inputsList cs) (Tree.inputsList cs') := by
   match cs, cs' with
   | [], [] => exact Or.inl rfl
-  | [], c :: cs =>
-    have := congrArg List.length h
-    rw [digestBytes_length, digestBytes_length] at this
-    simp at this
+  | [], c' :: cs' =>
+    rw [Tree.digests?_nil] at h
+    cases h
+    rw [Tree.digests?] at h'
+    obtain ⟨d, -, hs⟩ := Option.bind_eq_some_iff.mp h'
+    obtain ⟨_, -, hc⟩ := Option.map_eq_some_iff.mp hs
+    cases hc
   | c :: cs, [] =>
-    have := congrArg List.length h
-    rw [digestBytes_length, digestBytes_length] at this
-    simp at this
+    rw [Tree.digests?_nil] at h'
+    cases h'
+    rw [Tree.digests?] at h
+    obtain ⟨d, -, hs⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, -, hc⟩ := Option.map_eq_some_iff.mp hs
+    cases hc
   | c :: cs, c' :: cs' =>
-    rw [Tree.digestBytes_cons, Tree.digestBytes_cons] at h
-    obtain ⟨hd, hrest⟩ := List.append_inj h (by rw [length_leBytes, length_leBytes])
-    rcases Tree.digest_located c c' (leBytes_digest_inj hd) with rfl | hc
-    · rcases Tree.digestBytes_located cs cs' hrest with rfl | hc
+    rw [Tree.digests?] at h h'
+    obtain ⟨d, hd, hs⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨es, hes, rfl⟩ := Option.map_eq_some_iff.mp hs
+    obtain ⟨d', hd', hs'⟩ := Option.bind_eq_some_iff.mp h'
+    obtain ⟨es', hes', he⟩ := Option.map_eq_some_iff.mp hs'
+    obtain ⟨rfl, rfl⟩ := List.cons.inj he
+    rcases Tree.digest?_located c c' hd hd' with rfl | hc
+    · rcases Tree.digests?_located cs cs' hes hes' with rfl | hc
       · exact Or.inl rfl
-      · refine Or.inr (hc.mono ?_ ?_) <;>
-          exact fun x hx => by simp [Tree.inputsList, hx]
-    · refine Or.inr (hc.mono ?_ ?_) <;>
-        exact fun x hx => by simp [Tree.inputsList, hx]
+      · refine Or.inr (hc.mono ?_ ?_) <;> exact fun x hx => by simp [Tree.inputsList, hx]
+    · refine Or.inr (hc.mono ?_ ?_) <;> exact fun x hx => by simp [Tree.inputsList, hx]
 end
-
-/-! ## Composition -/
-
-/-- Digests as one number, 32 bytes each, first lowest. Each is taken modulo `2 ^ 256`, as its
-32 bytes are. -/
-def packNats : List Nat → Nat
-  | [] => 0
-  | d :: ds => d % 2 ^ 256 + 2 ^ 256 * packNats ds
-
-/-- The digest of a node whose children have the digests `ds`: SHA3-256 of `0x01` and the 32
-little-endian bytes of each (`nodeDigest_eq`). A number of `2 ^ 256` or more stands for its low
-32 bytes, which a digest never is. -/
-def nodeDigest (ds : List Nat) : Nat :=
-  Sha3.hash (1 + 32 * ds.length) (1 + 256 * packNats ds) % 2 ^ 256
-
-theorem nodeDigest_eq (ds : List Nat) :
-    nodeDigest ds = sha3 (Tag.node :: ds.flatMap (leBytes 32)) := by
-  have spec : ∀ ds : List Nat, (ds.flatMap (leBytes 32)).length = 32 * ds.length ∧
-      leValue (ds.flatMap (leBytes 32)) = packNats ds := by
-    intro ds
-    induction ds with
-    | nil => exact ⟨rfl, rfl⟩
-    | cons d ds ih =>
-      rw [List.flatMap_cons, List.length_append, length_leBytes, leValue_append, length_leBytes,
-        leValue_leBytes_mod, ih.1, ih.2, packNats, List.length_cons]
-      exact ⟨by omega, by rw [show (256 : Nat) ^ 32 = 2 ^ 256 by decide]⟩
-  obtain ⟨hl, hv⟩ := spec ds
-  rw [nodeDigest, sha3, List.length_cons, hl]
-  change _ = Sha3.hash _ (Tag.node.toNat + 256 * leValue (ds.flatMap (leBytes 32))) % _
-  rw [hv]
-  congr 2
-  omega
-
-theorem Tree.digest_node (cs : List Tree) :
-    (Tree.node cs).digest = nodeDigest (cs.map Tree.digest) := by
-  have h : Tree.packDigests cs = packNats (cs.map Tree.digest) := by
-    induction cs with
-    | nil => rfl
-    | cons c cs ih => rw [Tree.packDigests, ih, List.map_cons, packNats,
-        Nat.mod_eq_of_lt (Tree.digest_lt c)]
-  rw [Tree.digest, nodeDigest, h, List.length_map]
 
 end Concrete

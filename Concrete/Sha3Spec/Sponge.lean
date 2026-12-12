@@ -46,10 +46,12 @@ theorem absorb_toVec (p nb : Nat) {m : Nat} (P : BitVec m)
         (S ^^^ (P.extractLsb' ((nb - k + j.val) * 1088) 1088).setWidth (b .w1600))) (toVec s) := by
   intro k
   induction k with
-  | zero => intro _ s; simp [Sha3.absorb]
+  | zero => intro _ s; simp only [Sha3.absorb.eq_def, Fin.foldl_zero]
   | succ k ih =>
     intro hk s
-    rw [Sha3.absorb, m61, ih (by omega), Fin.foldl_succ]
+    rw [Sha3.absorb.eq_def]
+    dsimp only
+    rw [m61, ih (by omega), Fin.foldl_succ]
     have hblk : Nat.land (Nat.shiftRight p (Nat.mul 1088 (Nat.sub nb (k + 1)))) (2 ^ 1088 - 1) <
         2 ^ 1088 := by
       change _ &&& 2 ^ 1088 - 1 < _
