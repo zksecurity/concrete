@@ -5,7 +5,7 @@ import CaliperExamples.ROReuse
 # A stated claim for an oracle program
 
 The random-oracle game of `CaliperExamples/ROReuse.lean` (two uniform draws from the tape,
-the library swap, one hash of `r3` into `r4`), over the ports `TapeOp ⊕ ROIdx`, claimed
+the library swap, one hash of `r3` into `r4`), over the oracles `TapeOp ⊕ ROIdx`, claimed
 concretely at width 64. The verifier's specification `gameRuntime` fixes the interface
 `gameSpec`, the implementation `uniformImpl.sum (lazyRO 1)` (a uniform tape and a lazily sampled
 random oracle), the unit cost model, and, for each initial table `T₀`, the precondition (the
@@ -13,9 +13,9 @@ RO table extends `T₀`) and the postcondition of `game_spec`, which read the hi
 selects the expected time `gameTime .unit` (seven steps) and no buffer growth. `game_spec` is
 one `ProbTriple`, so it gives both halves (`Spec.Holds.of_probTriple`).
 
-Ports are written with `Encodable`: `ROIdx` gets the instance below (`hash` is `0`, `program`
+Oracles are written with `Encodable`: `ROIdx` gets the instance below (`hash` is `0`, `program`
 is `1`), `TapeOp` has code `0`, and a sum puts `inl a` at `2 * a` and `inr b` at `2 * b + 1`.
-So the tape draws are calls to port `0` and the hash is a call to port `1`.
+So the tape draws are calls to oracle `0` and the hash is a call to oracle `1`.
 -/
 
 open scoped ENNReal
@@ -24,7 +24,7 @@ namespace ConcreteCaliperTest.Oracle
 
 open Caliper CaliperExamples.ROReuse Concrete
 
-/-- The random oracle's ports are codes `0` (`hash`) and `1` (`program`). -/
+/-- The random-oracle interface's oracles are codes `0` (`hash`) and `1` (`program`). -/
 instance : Encodable ROIdx where
   encode | .hash => 0 | .program => 1
   decode | 0 => some .hash | 1 => some .program | _ => none
@@ -70,7 +70,7 @@ theorem gameClaim :
 #guard_msgs in
 #check_claim gameClaim : GameClaim
 
--- Ports are encoded: the commitment is to this program's tree, and the same code with its ports
+-- Oracles are encoded: the commitment is to this program's tree, and the same code with its oracles
 -- swapped has another digest.
 #guard gameProg.tree.digest? = some
   0x9c1860fa3101c1ef70f600d51cc1b9ef3ed42fbb81fe468ffaa7bd33ec6242b7
@@ -87,8 +87,8 @@ example {D : ℕ} (h : GameClaim D) : ConcreteTree gameProg.tree D ∧ ∀ T₀,
 
 /-! ## Named oracle programs
 
-A named program of the same port type is a reference in a later program's tree. One of another
-port type (the tape subroutine, renamed into the game world with `mapO`) is not a hole: it is
+A named program of the same oracle type is a reference in a later program's tree. One of another
+oracle type (the tape subroutine, renamed into the game world with `mapO`) is not a hole: it is
 evaluated and written out in place, which is correct but costs its size. -/
 
 /-- The tape subroutine at width 64, named on its own. -/
@@ -136,7 +136,7 @@ run_elab Sum.readsBack ``twoGamesClaim ``AnyGame (← `((gameProg ;; gameProg)))
 def twoGamesProgram : Stmt G 64 :=
   twoGames.mapO (Sum.map id fun | .hash => .program | .program => .hash)
 
--- Reading back uses the claim's port encoding: under a local instance that numbers the ports
+-- Reading back uses the claim's oracle encoding: under a local instance that numbers the oracles
 -- the other way, the tree still decodes to `twoGames`, and not to `twoGamesProgram`.
 section
 local instance (priority := high) swapped : Encodable ROIdx where

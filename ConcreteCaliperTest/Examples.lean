@@ -108,7 +108,7 @@ private unsafe def evalDagTestImpl (f : Lean.Expr) : Lean.MetaM (Witness.Dag →
 private opaque evalDagTest (f : Lean.Expr) : Lean.MetaM (Witness.Dag → Bool)
 
 open Lean Elab Meta in
-/-- The claim's tree, read back by `#check_claim` and decoded, is `p`. The port type, width and
+/-- The claim's tree, read back by `#check_claim` and decoded, is `p`. The oracle type, width and
 `Encodable` instance are the claim's, read from its definition, not found at the call site. -/
 def readsBack (claimThm claim : Name) (p : Term) : TermElabM Unit := do
   let (_, g) ← Concrete.Check.check claimThm (mkConst claim)
