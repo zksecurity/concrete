@@ -48,6 +48,21 @@ theorem solved : ProgramClaim 0x6bff…2dc2 := ⟨witness% myProgram, proof, by 
 `#check_claim` also checks that the digest is a numeral, that the proof uses only the standard
 axioms, and that the tree is written out in the proof; it hands the tree back to the verifier.
 Parts of a tree can be named with `concrete_witness`, which proves their digest once for reuse.
+
+A claim may instead state the tree itself, `Q ∧ ConcreteTree t D`:
+
+```lean
+def MyProgramClaim (D : Nat) : Prop := IsGood myProgram ∧ ConcreteTree myProgram.encode D
+
+theorem stated : MyProgramClaim 0x6bff…2dc2 := ⟨good, by concrete_tree⟩
+
+#check_claim stated : MyProgramClaim
+```
+
+`#check_claim` makes the same digest, claim and axiom checks, then takes the shape from the
+verifier's claim. The proof need not write `t` out, and SHA3 need not have been evaluated on `t`
+itself: a term like `Classical.choose` can name another tree with digest `D`. A claim that names
+a definition such as `myProgram` pins the tree; to get the tree back, use the existential shape.
 Why `2 ^ 128 ≤ D` works, and what any such gate needs, is documented at `Typical`.
 
 The assumption is that no feasible proof establishes `Typical` for a digest it did not evaluate,
@@ -55,3 +70,27 @@ by the inside of Keccak or otherwise. A proof may reuse digests evaluated in an 
 the evaluation happened when some build checked them, not necessarily the current one. Run
 `#check_claim` in an environment you control on a kernel-replayed submission: in the claimant's
 own file it is no evidence.
+
+## Caliper programs
+
+[Caliper](https://github.com/zksecurity/caliper) states what a program does; Concrete commits to
+which program it is. The `ConcreteCaliper` library (`lake build ConcreteCaliper`; the checker
+library `Concrete` does not import it) writes a Caliper program `c : Stmt ι w` as a tree
+`c.tree` (ports through `Encodable`, injective), reads trees and DAGs back, and names programs
+with `concrete_program p`, which proves `p.witness_eq : p.tree = p.witness`. Both claim shapes
+apply:
+
+```lean
+-- Stated: `prog` meets the verifier's `sumSpec`, and its tree has digest `D`.
+def SumClaim (D : ℕ) : Prop := sumSpec.Holds prog ∧ ConcreteTree prog.tree D
+
+theorem sumClaim : SumClaim 0xdcdc…c1ee := ⟨holds, by rw [prog.witness_eq]; concrete_tree⟩
+
+#check_claim sumClaim : SumClaim
+
+-- Existential: some program with property `R` has digest `D`; the tree is read back.
+def AnyProgram : ℕ → Prop := ConcreteProgram (ι := Empty) (w := 64) fun _ => True
+```
+
+See [docs/caliper.md](docs/caliper.md) for the encoding, named programs and the worked examples
+in `ConcreteCaliperTest`.

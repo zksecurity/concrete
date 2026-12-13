@@ -1,0 +1,239 @@
+import Caliper.Spec
+import Concrete.Check
+
+/-!
+# Caliper programs as Concrete trees
+
+`Stmt.tree` writes a program `c : Stmt ι w` as a Concrete `Tree`: a node per statement, whose
+first child is a leaf holding the constructor's tag and whose other children are its operands,
+in order. Numbers (registers, buffers, immediates, word values, operator indices) are leaves
+holding their shortest big-endian bytes (`num`). Sub-statements are children.
+
+**Ports.** A port `o : ι` is written as the number `Encodable.encode o`, so the encoding needs
+`[Encodable ι]` (`Sum` and `Empty` have Mathlib's instances; `TapeOp` gets one below, an example
+port type gets one next to it). A call `.query o dsts args` is the flat node
+`[3, encode o, |dsts|, dsts…, args…]`; the length of `dsts` makes the split of the register
+leaves unambiguous. A tape draw is a call to the tape port, so it has no tag of its own. Neither
+the word width nor the port type is in the tree; the claim's type fixes both.
+
+`Stmt.ofTree?` reads a tree back, and `Stmt.ofTree?_tree` says it is a left inverse of
+`Stmt.tree` (ports through `Encodable.encodek`), so the encoding is injective
+(`Stmt.tree_injective`). It is not a validator: it also accepts trees that are not encodings (a
+zero written with a byte, a leading zero byte, an immediate of `2 ^ w` or more, an announced split larger than the
+number of register leaves), so a tree from elsewhere should be checked by re-encoding. `Stmt.ofDag?`
+decodes the DAG `#check_claim` returns, once per distinct node, keeping the sharing, with the
+same per-node decoder.
+
+A claim that names the program is a stated claim, written out by the verifier for its
+`Caliper.Spec` `Sp`:
+
+    def SumClaim (D : ℕ) : Prop := sumSpec.Holds prog ∧ ConcreteTree prog.tree D
+
+`#check_claim` checks it in Concrete's stated shape, `Q ∧ ConcreteTree t D`: the kernel has
+checked `Sp.Holds c` and `c.tree.digest? = some D`. The proof need not write `c` out, and SHA3
+need not have been evaluated on `c.tree` itself (Concrete's `Check` module), so the verifier
+names `c` by a definition it can read, such as `prog`. When `#check_claim` accepts a theorem
+`claim D` for such a claim, that one program `c` meets every bound `Sp` selects; because `Sp`
+fixes one implementation and one pre- and postcondition for all bounds, they recombine into one
+`ProbTriple` (`Spec.Holds.probTriple`). The verifier owns `Sp` and `c`'s name and must name the
+expected claim itself.
+
+A claim that names only the digest is `ConcreteProgram R D`: some program with property `R` has
+a concrete tree with digest `D`. It has Concrete's existential shape,
+`∃ t, Q t ∧ ConcreteTree t D`, so `#check_claim` checks it and reads the tree back. That
+readback rests on Concrete's reader, as stated in `Concrete/Check.lean`; this file proves the
+step from the tree to the program (`ConcreteProgram.extract`). With a free `R` it guarantees
+exactly `R`: a predicate that bounds the time of another program, or that states a time bound
+and a memory bound against two different implementations or contradictory postconditions, is
+accepted when true. `Spec` is what ties the bounds to one program and one execution law.
+-/
+
+namespace Caliper
+
+open Concrete
+
+variable {ι : Type} {w : ℕ}
+
+/-! ## Operator and port codes -/
+
+/-- The index of a unary operator, its code in the tree. -/
+def UnOp.index : UnOp → ℕ
+  | .not => 0 | .neg => 1 | .isZero => 2 | .isNonZero => 3
+
+/-- The unary operator with a given index. -/
+def UnOp.ofIndex? : ℕ → Option UnOp
+  | 0 => some .not | 1 => some .neg | 2 => some .isZero | 3 => some .isNonZero | _ => none
+
+/-- The index of a binary operator, its code in the tree. -/
+def BinOp.index : BinOp → ℕ
+  | .add => 0 | .sub => 1 | .mul => 2 | .mulhi => 3 | .udiv => 4 | .umod => 5 | .and => 6
+  | .or => 7 | .xor => 8 | .shl => 9 | .shr => 10 | .eq => 11 | .ne => 12 | .ult => 13
+  | .ule => 14
+
+/-- The binary operator with a given index. -/
+def BinOp.ofIndex? : ℕ → Option BinOp
+  | 0 => some .add | 1 => some .sub | 2 => some .mul | 3 => some .mulhi | 4 => some .udiv
+  | 5 => some .umod | 6 => some .and | 7 => some .or | 8 => some .xor | 9 => some .shl
+  | 10 => some .shr | 11 => some .eq | 12 => some .ne | 13 => some .ult | 14 => some .ule
+  | _ => none
+
+theorem UnOp.ofIndex?_index (op : UnOp) : UnOp.ofIndex? op.index = some op := by
+  cases op <;> rfl
+
+theorem BinOp.ofIndex?_index (op : BinOp) : BinOp.ofIndex? op.index = some op := by
+  cases op <;> rfl
+
+/-- The tape port is code `0`. -/
+instance : Encodable TapeOp where
+  encode _ := 0
+  decode n := if n = 0 then some .rand else none
+  encodek := fun | .rand => rfl
+
+/-! ## The encoding -/
+
+/-- The number of bytes of `n`, with `f` steps at most: none for zero. -/
+def byteLenAux : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | f + 1, n => if n = 0 then 0 else byteLenAux f (n / 256) + 1
+
+/-- The number of bytes of `n`: none for zero. -/
+def byteLen (n : ℕ) : ℕ := byteLenAux n n
+
+theorem lt_pow_byteLenAux {f n : ℕ} (h : n ≤ f) : n < 256 ^ byteLenAux f n := by
+  induction f generalizing n with
+  | zero => obtain rfl : n = 0 := by omega
+            decide
+  | succ f ih =>
+    unfold byteLenAux
+    split
+    · subst n; decide
+    · have := ih (n := n / 256) (by omega)
+      rw [Nat.pow_succ]
+      omega
+
+theorem lt_pow_byteLen (n : ℕ) : n < 256 ^ byteLen n := lt_pow_byteLenAux (Nat.le_refl n)
+
+/-- A number as a leaf: its bytes, big-endian, without leading zero bytes. -/
+def num (n : ℕ) : Tree := .leaf (beBytes (byteLen n) n)
+
+/-- The number a leaf holds. Every leaf holds one; `num_val` inverts `num`. -/
+def val? : Tree → Option ℕ
+  | .leaf bs => some (beValue bs)
+  | .node _ => none
+
+@[simp] theorem num_val (n : ℕ) : val? (num n) = some n := by
+  simp [num, val?, beValue_beBytes (lt_pow_byteLen n)]
+
+/-- A program as a tree: `node (tag :: operands)`, sub-statements in place, a port as its
+`Encodable` code. -/
+def Stmt.tree [Encodable ι] : Stmt ι w → Tree
+  | .skip => .node [num 0]
+  | .seq a b => .node [num 1, a.tree, b.tree]
+  | .imm d v => .node [num 2, num d, num v.toNat]
+  | .query o dsts args =>
+    .node (num 3 :: num (Encodable.encode o) :: num dsts.length :: (dsts ++ args).map num)
+  | .mov d a => .node [num 4, num d, num a]
+  | .un op d a => .node [num 5, num op.index, num d, num a]
+  | .bin op d a b => .node [num 6, num op.index, num d, num a, num b]
+  | .memResize b n => .node [num 7, num b, num n]
+  | .memResizeI b n => .node [num 8, num b, num n.toNat]
+  | .memLen d b => .node [num 9, num d, num b]
+  | .memLoad d b i => .node [num 10, num d, num b, num i]
+  | .memStore b i s => .node [num 11, num b, num i, num s]
+  | .ifNZ c t e => .node [num 12, num c, t.tree, e.tree]
+  | .whileNZ g c b => .node [num 13, g.tree, num c, b.tree]
+
+/-- Decode one node from its tag and its other children, each given as the number it holds (if
+a leaf) and the statement it decodes to (if any). Shared by the tree and the DAG decoders. -/
+def decodeTag (ι : Type) [Encodable ι] (w : ℕ) :
+    ℕ → List (Option ℕ × Option (Stmt ι w)) → Option (Stmt ι w)
+  | 0, [] => some .skip
+  | 1, [(_, a), (_, b)] => do pure (.seq (← a) (← b))
+  | 2, [(x, _), (y, _)] => do pure (.imm (← x) (BitVec.ofNat w (← y)))
+  | 3, (o, _) :: (k, _) :: rest => do
+    let o ← Encodable.decode (← o)
+    let k ← k
+    let regs ← rest.mapM (·.1)
+    pure (.query o (regs.take k) (regs.drop k))
+  | 4, [(x, _), (y, _)] => do pure (.mov (← x) (← y))
+  | 5, [(o, _), (x, _), (y, _)] => do pure (.un (← UnOp.ofIndex? (← o)) (← x) (← y))
+  | 6, [(o, _), (x, _), (y, _), (z, _)] => do
+    pure (.bin (← BinOp.ofIndex? (← o)) (← x) (← y) (← z))
+  | 7, [(x, _), (y, _)] => do pure (.memResize (← x) (← y))
+  | 8, [(x, _), (y, _)] => do pure (.memResizeI (← x) (BitVec.ofNat w (← y)))
+  | 9, [(x, _), (y, _)] => do pure (.memLen (← x) (← y))
+  | 10, [(x, _), (y, _), (z, _)] => do pure (.memLoad (← x) (← y) (← z))
+  | 11, [(x, _), (y, _), (z, _)] => do pure (.memStore (← x) (← y) (← z))
+  | 12, [(x, _), (_, b), (_, c)] => do pure (.ifNZ (← x) (← b) (← c))
+  | 13, [(_, a), (y, _), (_, c)] => do pure (.whileNZ (← a) (← y) (← c))
+  | _, _ => none
+
+/-- Decode one node from its children: the first is the tag. -/
+def decodeNode (ι : Type) [Encodable ι] (w : ℕ) :
+    List (Option ℕ × Option (Stmt ι w)) → Option (Stmt ι w)
+  | (some t, _) :: cs => decodeTag ι w t cs
+  | _ => none
+
+/-- Read a tree back as a program over the ports `ι` at word width `w`. -/
+def Stmt.ofTree? (ι : Type) [Encodable ι] (w : ℕ) : Tree → Option (Stmt ι w)
+  | .leaf _ => none
+  | .node cs => decodeNode ι w (cs.map fun x => (val? x, Stmt.ofTree? ι w x))
+
+private theorem mapM_some (xs : List ℕ) : xs.mapM (fun x => (some x : Option ℕ)) = some xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [List.mapM_cons, ih]
+
+theorem Stmt.ofTree?_tree [Encodable ι] (c : Stmt ι w) : Stmt.ofTree? ι w c.tree = some c := by
+  induction c with
+  | seq a b iha ihb => simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag, iha, ihb]
+  | ifNZ c t e iht ihe => simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag, iht, ihe]
+  | whileNZ g c b ihg ihb => simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag, ihg, ihb]
+  | query o dsts args =>
+    simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag, Function.comp_def, mapM_some,
+      Encodable.encodek]
+  | un op d a => simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag, UnOp.ofIndex?_index]
+  | bin op d a b => simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag, BinOp.ofIndex?_index]
+  | _ => simp [Stmt.tree, Stmt.ofTree?, decodeNode, decodeTag]
+
+theorem Stmt.tree_injective [Encodable ι] : Function.Injective (Stmt.tree (ι := ι) (w := w)) := by
+  intro a b h
+  have := Stmt.ofTree?_tree a
+  rw [h, Stmt.ofTree?_tree] at this
+  exact (Option.some.inj this).symm
+
+/-- What a node of a DAG decodes to: the number it holds (if a leaf) and the statement it
+decodes to (if any). -/
+abbrev DagEntry (ι : Type) (w : ℕ) := Option ℕ × Option (Stmt ι w)
+
+/-- Decode a DAG bottom-up, once per distinct node, and return the root's statement. Equal
+sub-trees decode to one shared statement, so the cost is linear in the DAG, not in the expanded
+tree. It agrees with `Stmt.ofTree?` on the expanded tree, the proved decoder
+(`Stmt.ofTree?_tree`), node by node through `decodeNode`; the traversal itself is not proved. -/
+def Stmt.ofDag? (ι : Type) [Encodable ι] (w : ℕ) (g : Witness.Dag) : Option (Stmt ι w) := Id.run do
+  let mut es : Array (DagEntry ι w) := #[]
+  for n in g.nodes do
+    es := es.push <| match n with
+      | .leaf bs => (some (beValue bs), none)
+      | .node cs => (none, decodeNode ι w (cs.toList.map (es.getD · (none, none))))
+  return (es.getD g.root (none, none)).2
+
+/-! ## Claims -/
+
+/-- Some program with property `R` has a concrete tree with digest `D`. -/
+def ConcreteProgram [Encodable ι] (R : Stmt ι w → Prop) (D : ℕ) : Prop :=
+  ∃ t, (∃ c : Stmt ι w, c.tree = t ∧ R c) ∧ ConcreteTree t D
+
+/-- The tree read back from a proof of `ConcreteProgram R D` decodes to a program with
+property `R`: the tree is some program's, and decoding inverts the encoding. -/
+theorem ConcreteProgram.extract [Encodable ι] {R : Stmt ι w → Prop} {t : Tree}
+    (h : ∃ c : Stmt ι w, c.tree = t ∧ R c) : ∃ c, Stmt.ofTree? ι w t = some c ∧ R c := by
+  obtain ⟨c, rfl, hc⟩ := h
+  exact ⟨c, Stmt.ofTree?_tree c, hc⟩
+
+/-- A stated claim about `c` gives the claim that names only the digest. -/
+theorem ConcreteProgram.of_stated [Encodable ι] {R : Stmt ι w → Prop} {c : Stmt ι w} {D : ℕ}
+    (h : R c ∧ ConcreteTree c.tree D) : ConcreteProgram R D :=
+  ⟨c.tree, ⟨c, rfl, h.1⟩, h.2⟩
+
+end Caliper

@@ -45,14 +45,14 @@ run_meta do
   let e ← Concrete.Check.unfoldClaim (mkApp (mkConst ``Decoy) (mkNatLit 5))
   unless e.find? (·.isConstOf ``Tree.node) |>.isSome do throwError "unfolded the decoy"
 
-/-- The existential is below a conjunction. -/
+/-- The existential is below a conjunction: a stated claim without `ConcreteTree`. -/
 def Buried (D : Nat) : Prop := True ∧ ConcreteTest.Limits.LeastClaim D
 
 theorem buried : Buried
     0x6bfffb31ef813dd63c7e116f2cf987e5cd3955d9f7845d32b62050f221f12dc2 :=
   ⟨trivial, ConcreteTest.Limits.least⟩
 
-/-- error: unsupported claim:
+/-- error: the claim is not `Q ∧ ConcreteTree t D`:
   True ∧ Limits.LeastClaim 48849754484521227280643940396817176801944237178889311435921431833814081023426 -/
 #guard_msgs in
 #check_claim buried : Buried
@@ -179,10 +179,14 @@ run_meta do
   let some_ := mkLambda `n .default nat holds
   claim `ConcreteTest.Shapes.HugeClaim holds
   claim `ConcreteTest.Shapes.HugeExists (mkApp2 (mkConst ``Exists [1]) nat some_)
+  claim `ConcreteTest.Shapes.HugeAnd (mkApp2 (mkConst ``And) holds holds)
   theorem_ `ConcreteTest.Shapes.hugeClaim (mkApp (mkConst `ConcreteTest.Shapes.HugeClaim) (mkNatLit 0))
     (mkApp (mkConst ``Holds.intro) e)
   theorem_ `ConcreteTest.Shapes.hugeExists (mkApp (mkConst `ConcreteTest.Shapes.HugeExists) (mkNatLit 0))
     (mkApp4 (mkConst ``Exists.intro [1]) nat some_ (mkNatLit 0) (mkApp (mkConst ``Holds.intro) e))
+  theorem_ `ConcreteTest.Shapes.hugeAnd (mkApp (mkConst `ConcreteTest.Shapes.HugeAnd) (mkNatLit 0))
+    (mkApp4 (mkConst ``And.intro) holds holds (mkApp (mkConst ``Holds.intro) e)
+      (mkApp (mkConst ``Holds.intro) e))
 
 /-- error: `ConcreteTest.Shapes.hugeLevel` does not prove the expected claim: (too large to print) -/
 #guard_msgs in
@@ -195,5 +199,9 @@ run_meta do
 /-- error: the claim is not `∃ t, Q t ∧ ConcreteTree t D`: (too large to print) -/
 #guard_msgs in
 #check_claim hugeExists : HugeExists
+
+/-- error: the claim is not `Q ∧ ConcreteTree t D`: (too large to print) -/
+#guard_msgs in
+#check_claim hugeAnd : HugeAnd
 
 end ConcreteTest.Shapes
