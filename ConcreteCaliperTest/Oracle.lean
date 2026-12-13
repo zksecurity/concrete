@@ -149,6 +149,18 @@ run_elab Sum.readsBack ``twoGamesClaim ``AnyGame (← `(twoGames))
 /-- error: decodes to another program -/
 #guard_msgs in
 run_elab Sum.readsBack ``twoGamesClaim ``AnyGame (← `(twoGamesProgram))
+
+-- `gameProg` was named under the default instance, so here it is written out in place, not
+-- referenced (the kernel checks `gameTwice.witness_eq` at this instance).
+def gameTwice : Stmt G 64 := gameProg ;; gameProg
+
+/-- info: `ConcreteCaliperTest.Oracle.gameTwice` is written out as `ConcreteCaliperTest.Oracle.gameTwice.witness`, digest 0xa765dd0e70cef17d10de5fab7a46244c4c184bfe0af37aaa7dccc9b3cd3df638 -/
+#guard_msgs in
+concrete_program gameTwice
+
+run_elab do
+  let cs := (← Lean.getConstInfo ``gameTwice.witness).value!.getUsedConstants
+  if cs.contains ``gameProg.witness then throwError "`gameProg` is referenced"
 end
 
 end ConcreteCaliperTest.Oracle

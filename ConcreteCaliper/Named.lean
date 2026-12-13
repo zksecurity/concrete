@@ -9,10 +9,11 @@ out once as the named witness `p.witness` (registered with Concrete), and proves
 about `p` then uses `p.witness` as its witness.
 
 A program that mentions an earlier named program `q` (as the constant `q`) refers to
-`q.witness` instead of writing `q` out again: neither the encoder nor the kernel reads, hashes
-or evaluates `q` again, so the cost of naming `p` is in `p`'s own code. `#check_claim` does read
-`q.witness`: it returns one self-contained DAG and recomputes every digest in it, so checking
-each claim along a chain of named programs costs quadratic time in total. The kernel checks `(G x).tree = F x.tree` for an opaque `x : Stmt ι w`, where `p` is
+`q.witness` instead of writing `q` out again, if `q` was named under the same `Encodable`
+instance: neither the encoder nor the kernel reads, hashes or evaluates `q` again, so the cost of
+naming `p` is in `p`'s own code. For an existential claim, `#check_claim` does read `q.witness`:
+it returns one self-contained DAG and recomputes every digest in it, so checking each claim along
+a chain of named programs costs quadratic time in total. The kernel checks `(G x).tree = F x.tree` for an opaque `x : Stmt ι w`, where `p` is
 `G q` and `F` is the written-out tree of `p` with a hole for `q`, then substitutes
 `q.witness_eq`. If `G` inspects its argument, that check fails, and `q` must be inlined (not
 named) in `p`.
@@ -117,10 +118,15 @@ def nameProgram (p : Name) : MetaM ℕ := do
     catch _ => throwError "the port type `{ιE}` of `{p}` has no `Encodable` instance"
   let code ← evalCode (← mkArrow ιE (mkConst ``Nat)) (← mkAppOptM ``Encodable.encode #[ιE, inst])
   let env ← getEnv
-  -- Named programs of `p`'s own type become holes; one of another type (another port type or
-  -- width, e.g. under `mapO`) is evaluated and written out in place.
+  -- Named programs of `p`'s own type and port encoding become holes; one of another type
+  -- (another port type or width, e.g. under `mapO`) or named under another `Encodable`
+  -- instance is evaluated and written out in place.
   let qs ← (info.value.getUsedConstants.filter (isNamedProgram env)).toList.eraseDups.toArray
-    |>.filterM fun q => do isDefEq (← whnfR (← getConstInfo q).type) stmtTy
+    |>.filterM fun q => do
+      unless ← isDefEq (← whnfR (← getConstInfo q).type) stmtTy do return false
+      let_expr Eq _ lhs _ := (← getConstInfo (q ++ `witness_eq)).type | return false
+      let_expr Stmt.tree _ _ instQ _ := lhs | return false
+      isDefEq instQ inst
   let k := qs.size
   withLocalDeclsDND (qs.map fun _ => (`x, stmtTy)) fun xs => do
     let body := info.value.replace fun
