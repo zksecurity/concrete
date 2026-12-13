@@ -8,11 +8,14 @@ import Concrete.Witness
 The checks made outside the kernel. A claim is `claim D`, with `claim : Nat → Prop` the
 verifier's, and comes in two shapes:
 
-* **stated**: `Q ∧ ConcreteTree t D`, the tree `t` written in the claim. `checkStated decl claim`
+* **stated**: `Q ∧ ConcreteTree t D`, the tree `t` named in the claim. `checkStated decl claim`
   accepts a theorem `decl : claim D` when `D` is a numeral and the proof uses only `propext`,
-  `Classical.choice` and `Quot.sound`. The proof need not write `t` out: with `D` a numeral,
-  `Typical D` is proved only by computing SHA3 of a tree equal to `t` (unless SHA3 has a
-  collision), whatever term the claim uses for `t`. It returns `D` and `t`.
+  `Classical.choice` and `Quot.sound`. It returns `D` and the term `t`. The kernel has checked
+  `Q t` and `t.digest? = some D`; the proof need not write `t` out. Under Concrete's assumption
+  the build evaluated SHA3 on a tree with digest `D`, but not necessarily on `t`: a term such as
+  `Classical.choose` names, without computing it, a tree with that digest, which may be another
+  preimage of `D` (they exist; nobody can exhibit one). To get the tree, use the existential
+  shape.
 * **existential**: `∃ t : Tree, Q t ∧ ConcreteTree t D`, for a claim that names only the digest.
   `check decl claim` accepts it under the same conditions when, in addition, the proof is
   `Exists.intro _ _ W _` with `W` written out (`Concrete.Witness`) and `W` read back has digest

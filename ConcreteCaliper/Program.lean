@@ -19,7 +19,7 @@ the word width nor the port type is in the tree; the claim's type fixes both.
 `Stmt.ofTree?` reads a tree back, and `Stmt.ofTree?_tree` says it is a left inverse of
 `Stmt.tree` (ports through `Encodable.encodek`), so the encoding is injective
 (`Stmt.tree_injective`). It is not a validator: it also accepts trees that are not encodings (a
-zero written with a byte, a leading zero byte, an immediate of `w` bits or more, an announced split larger than the
+zero written with a byte, a leading zero byte, an immediate of `2 ^ w` or more, an announced split larger than the
 number of register leaves), so a tree from elsewhere should be checked by re-encoding. `Stmt.ofDag?`
 decodes the DAG `#check_claim` returns, once per distinct node, keeping the sharing, with the
 same per-node decoder.
@@ -29,12 +29,10 @@ A claim that names the program is a stated claim, written out by the verifier fo
 
     def SumClaim (D : ℕ) : Prop := sumSpec.Holds prog ∧ ConcreteTree prog.tree D
 
-`#check_claim` checks it in Concrete's stated shape, `Q ∧ ConcreteTree t D`. With `D` a
-numeral, `ConcreteTree c.tree D` includes `Typical D`, so it is proved only by computing SHA3 of
-a tree: the kernel evaluates `c.tree`, or the proof starts from another program whose digest was
-computed. The latter is `c` unless SHA3 has a collision, as the encoding is injective
-(`Stmt.tree_injective`). Either way a program with digest `D` was computed in the build, whatever
-term names `c`, and the proof need not write `c` out. When `#check_claim` accepts a theorem
+`#check_claim` checks it in Concrete's stated shape, `Q ∧ ConcreteTree t D`: the kernel has
+checked `Sp.Holds c` and `c.tree.digest? = some D`. The proof need not write `c` out, and SHA3
+need not have been evaluated on `c.tree` itself (Concrete's `Check` module), so the verifier
+names `c` by a definition it can read, such as `prog`. When `#check_claim` accepts a theorem
 `claim D` for such a claim, that one program `c` meets every bound `Sp` selects; because `Sp`
 fixes one implementation and one pre- and postcondition for all bounds, they recombine into one
 `ProbTriple` (`Spec.Holds.probTriple`). The verifier owns `Sp` and `c`'s name and must name the

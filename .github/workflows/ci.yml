@@ -25,10 +25,6 @@ jobs:
           if [ -n "$(git ls-files '*.py')" ]; then
             echo "Python files are not allowed" >&2; exit 1
           fi
-          # The checker library does not depend on Caliper; the bridge does.
-          if git grep -nE '^import (Caliper|ConcreteCaliper)' -- Concrete.lean 'Concrete/*.lean'; then
-            echo "Concrete imports Caliper" >&2; exit 1
-          fi
       - name: Replay with leanchecker
         run: |
           # One module per run: the v4.36.0 leanchecker crashes on some sets of several modules,

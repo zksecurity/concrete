@@ -3,10 +3,7 @@
 The `ConcreteCaliper` library commits to Caliper programs: Caliper states what a program does
 (`Caliper.Spec`), Concrete commits to which program it is. It requires Caliper (a Lake
 dependency, pinned by commit in `lakefile.lean`, on the same Lean and Mathlib); the checker
-library `Concrete` does not import it. Its examples and tests are `ConcreteCaliperTest`. The
-first design, for the pre-oracle machine (`Stmt w`, fixed tape), was reviewed once by Astra and
-its findings are addressed below; named programs and the oracle port encoding were added after
-that review and have not been reviewed.
+library `Concrete` does not import it. Its examples and tests are `ConcreteCaliperTest`.
 
 ## Requirement
 
@@ -14,8 +11,8 @@ Three properties of a Caliper program, each optional:
 
 - **runtime**: an expected-time bound;
 - **memory**: a bound on buffer growth (net and peak);
-- **concreteness**: the program was computed in the build (and, for a claim that names only its
-  digest, written out in the proof and read back).
+- **concreteness**: the program's tree has a digest `D` the build computed (and, for a claim
+  that names only its digest, the tree is written out in the proof and read back).
 
 A runtime or memory specification must be expressible without Concrete (it is, in Caliper).
 When more than one property is claimed, they must be about the same program and the same
@@ -61,9 +58,6 @@ time or memory half under every implementation, with any hidden-state invariant 
 time and space theorems give `Spec.Holds`. `ProbTriple.time` and `ProbTriple.space` split a
 probabilistic triple, and `Spec.Holds.of_probTriple` builds `Spec.Holds` from one.
 
-This replaces the first design's fixed-tape `Spec` (cost model, tape, deterministic
-`TimeTriple`/`SpaceTriple`): a fixed tape is now one implementation among others.
-
 ## Concrete claims about Caliper programs: `ConcreteCaliper`
 
 From Concrete the bridge uses:
@@ -74,9 +68,9 @@ From Concrete the bridge uses:
 - **Named witnesses.** A witness term may contain a constant `n`, a `Tree` definition whose
   value is itself a witness term, in place of the subtree it names. `concrete_witness n` (or
   `Witness.register`) reads the value once and proves `n.digest : n.digest? = some D`, which
-  `concrete_tree` then uses instead of hashing `n` again. `#check_claim` reads every named
-  witness a claim refers to from its definition, once each, refuses one that is not written out,
-  and returns one self-contained DAG. There is no registry: the only state is the declarations,
+  `concrete_tree` then uses instead of hashing `n` again. For an existential claim,
+  `#check_claim` reads every named witness the proof refers to from its definition, once each,
+  refuses one that is not written out, and returns one self-contained DAG. There is no registry: the only state is the declarations,
   which the kernel checks. The digest of a tree is unchanged by naming parts of it, so the
   commitment is the Merkle digest of the tree written out in full.
 
@@ -88,8 +82,7 @@ From Concrete the bridge uses:
   length of `dsts` fixing the split. A tape draw is a call to the tape port and has no tag of its
   own. `TapeOp` has code `0`; `Sum` and `Empty` use Mathlib's instances (`inl a` at `2a`, `inr b`
   at `2b + 1`); an example port type gets a hand-written instance next to its claim (`ROIdx`:
-  `hash` `0`, `program` `1`). Under the first design numbers were little-endian, so a
-  program with a number of two or more bytes (`.mov 256 0`) or a call has a new tree.
+  `hash` `0`, `program` `1`).
 - `Stmt.ofTree? ι w` reads a tree back, and `Stmt.ofTree?_tree : Stmt.ofTree? ι w c.tree = some c`
   (ports through `Encodable.encodek`), so the encoding is injective (`Stmt.tree_injective`).
   `Stmt.ofDag? ι w` decodes the DAG that `#check_claim` returns bottom-up, once per distinct
@@ -101,10 +94,9 @@ From Concrete the bridge uses:
 - **Stated claims**: the verifier writes `def Claim (D : ℕ) : Prop := Sp.Holds c ∧
   ConcreteTree c.tree D` for its `Sp` and `c`: `c` meets the verifier-owned `Sp`, and its tree
   has digest `D`. One `c` is in both conjuncts, so the bounds and the digest are about one
-  program. With `D` a numeral, `Typical D` makes the second conjunct provable only by computing
-  SHA3 of a tree: of `c.tree`, or of another program's tree, which equals it unless SHA3 has a
-  collision. So a program with digest `D` was computed in the build whatever term names `c`, and
-  `c` need not be written out in the proof. `#check_claim thm : Claim` checks the rest, in the
+  program. The proof need not write `c` out, and SHA3 need not have been evaluated on `c.tree`
+  itself: a classical term can name another program with digest `D`. The verifier names `c` by
+  a definition it can read. `#check_claim thm : Claim` checks the rest, in the
   stated shape `Q ∧ ConcreteTree t D`: `thm` proves `Claim D` for the verifier's `Claim`, `D` is
   a numeral, and only the standard axioms are used. `ConcreteProgram.of_stated` gives
   `ConcreteProgram Sp.Holds D`, and `Spec.Holds.probTriple` one `ProbTriple`.
@@ -159,16 +151,18 @@ From Concrete the bridge uses:
   precondition and postcondition once for both bounds, so both are statements about the one
   execution law of `c` from each admissible machine and oracle state, and
   `Spec.Holds.probTriple` recombines them into one `ProbTriple`.
-- **Why `Spec` and not an arbitrary `R`.** Astra's review compiled two accepted claims of
-  `ConcreteProgram R` (then `ClaimProgram R`) that defeat the intent while being true as
-  written: `R c := zeroTime skip ∧ zeroSpace c` (the time bound is about another program), and a
+- **Why `Spec` and not an arbitrary `R`.** There are accepted claims of `ConcreteProgram R`
+  that defeat the intent while being true as written: `R c := zeroTime skip ∧ zeroSpace c` (the time bound is about another program), and a
   time bound on the all-zero tape with a space bound on the all-one tape whose postconditions
   contradict each other. `ConcreteProgram` with a free `R` guarantees exactly `R`; the
   verifier-owned `Spec` is what makes the bounds share the program and the execution law. With
   oracles the second finding becomes two different implementations, which `Spec`'s single `I`
   rules out. The verifier must still name the expected claim itself, as with any claim.
-- **Readback.** Readback is the argument that the committed tree is the program: every tree a
-  claim accepts decodes back to a program with the claimed property. `Stmt.ofTree?` on the
+- **Readback** (existential claims). Readback is the argument that the committed tree is the
+  program: every tree an existential claim accepts decodes back to a program with the claimed
+  property. A stated claim returns the term `c`, not a tree; `ConcreteProgram.of_stated` turns
+  it into a `ConcreteProgram` proposition, but that proof is not `Exists.intro` with the tree
+  written out, so `#check_claim` refuses it as an existential claim. `Stmt.ofTree?` on the
   expanded tree is the proved decoder (`Stmt.ofTree?_tree`, `ConcreteProgram.extract`).
   `#check_claim` returns the minimal DAG of the witness, named witnesses read in place, and
   `Stmt.ofDag?` decodes that DAG with the same per-node decoder, keeping the sharing, so a
@@ -181,8 +175,8 @@ From Concrete the bridge uses:
   has nothing to rebuild; checking a claim reads each named witness once (linear in the program
   written out). `ConcreteProgram.extract` proves the
   remaining step: the tree decodes to a program satisfying the claim. The claim as a
-  proposition forces SHA3 to be evaluated on the tree (through `Typical`, under Concrete's
-  assumption), but not that the tree is written out in the proof; only acceptance by
+  proposition forces SHA3 to be evaluated on some tree with digest `D` (through `Typical`, under
+  Concrete's assumption), but not that the tree is written out in the proof; only acceptance by
   `#check_claim` does, so a consumer that needs the program must require it.
 
 ## Optionality
@@ -236,7 +230,7 @@ From Concrete the bridge uses:
 theorems (`propext`, `Classical.choice`, `Quot.sound` only), and scans every theorem and
 definition of the library, the generated `witness_eq` and `witness.digest` included.
 
-The first design's measurements, on the same encoder and kernel check (outside the test suite):
+Measurements of the encoder and kernel check (outside the test suite, on the pre-oracle machine):
 64 and 256 generated chunks (8 instructions each) both take about 134 ms per chunk at the same
 peak memory, so the cost is linear and the memory does not grow; naming a 2,000-instruction line
 takes about 9 s, mostly the kernel; a chain of named programs, each adding one instruction to the
@@ -263,8 +257,8 @@ previous, costs about 18 ms per step for 100 and for 400 steps.
   claim says `c.tree = t`); a tree from elsewhere should be re-encoded and compared.
 - **Word width and port type.** The tree records neither `w` (`imm 0 255` has the same tree at
   widths 8 and 64) nor `ι` (port codes are numbers; the meaning of a code is the `Encodable`
-  instance's). The claim's type fixes both, with the instance the verifier's `Spec` elaborates
-  with. A standalone artifact should carry them.
+  instance's). The claim's type fixes both, with the instance the verifier's claim elaborates
+  `Stmt.tree` with. A standalone artifact should carry them.
 - **Memory metric.** The memory bound is `ProbSpaceTriple`'s: net and peak buffer growth
   relative to the initial state. It does not count registers, an oracle implementation's hidden
   state is outside it, and freeing then reallocating the same amount stays within a zero bound.

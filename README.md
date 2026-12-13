@@ -54,12 +54,15 @@ A claim may instead state the tree itself, `Q ∧ ConcreteTree t D`:
 ```lean
 def MyProgramClaim (D : Nat) : Prop := IsGood myProgram ∧ ConcreteTree myProgram.encode D
 
-#check_claim solved : MyProgramClaim
+theorem stated : MyProgramClaim 0x6bff…2dc2 := ⟨good, by concrete_tree⟩
+
+#check_claim stated : MyProgramClaim
 ```
 
-The proof need not write `t` out: with `D` a numeral, `Typical D` is proved only by computing
-SHA3 of a tree equal to `t`, barring a collision, whatever term names `t`. `#check_claim` makes
-the same digest, claim and axiom checks, then takes the shape from the verifier's claim.
+`#check_claim` makes the same digest, claim and axiom checks, then takes the shape from the
+verifier's claim. The proof need not write `t` out, and SHA3 need not have been evaluated on `t`
+itself: a term like `Classical.choose` can name another tree with digest `D`. A claim that names
+a definition such as `myProgram` pins the tree; to get the tree back, use the existential shape.
 Why `2 ^ 128 ≤ D` works, and what any such gate needs, is documented at `Typical`.
 
 The assumption is that no feasible proof establishes `Typical` for a digest it did not evaluate,

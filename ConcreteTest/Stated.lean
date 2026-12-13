@@ -90,11 +90,10 @@ run_meta do
 
 The least number whose leaf has the factor's digest, chosen classically: nobody computes it. The
 existential claim with this witness is refused (`Limits.least`); the stated claim naming it is
-accepted. That is sound: with `D` a numeral, `ConcreteTree t D` includes `Typical D`, which is
-proved only by computing SHA3 of a tree equal to `t`, here `num 1000003`, unless SHA3 has a
-collision. So the tree was computed whatever term names it, and barring collisions `t` is that
-tree. What the verifier learns is `D`; reading `t` back needs it written out, as an existential
-claim does. -/
+accepted: the kernel checks `ConcreteTree (num leastFactor) D`, which is what the claim states.
+SHA3 was evaluated on `num 1000003`, not on `num leastFactor`, which is not definitionally equal
+to it and may be another preimage of `D`. The verifier learns `D` and the claim; reading the tree
+back needs it written out, as an existential claim does. -/
 
 /-- The least number whose leaf has the factor's digest. -/
 noncomputable def leastFactor : Nat :=
