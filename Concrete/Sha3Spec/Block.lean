@@ -27,6 +27,7 @@ def lf : Nat → Nat → Nat
   | 0, _ => 0
   | n + 1, x => x % 2 ^ 1600 + 2 * lf n (x / 2 ^ 1600)
 
+set_option exponentiation.threshold 1600 in
 theorem mod_lf (n x : Nat) (hx : x < 2 ^ (1600 * n)) :
     x % (2 ^ 1599 - 1) = lf n x % (2 ^ 1599 - 1) := by
   induction n generalizing x with
@@ -85,6 +86,7 @@ theorem lf_testBit (n x : Nat) (hn : n ≤ 25) (hx : ∀ j, j % 25 ≠ 0 → x.t
 
 /-! ## `packBlock` -/
 
+set_option exponentiation.threshold 1600 in
 theorem init_spread (b : Nat) (hb : b < 2 ^ 1088) :
     ∀ i, b.testBit i = inv 51200 2048 1088 b.testBit i := by
   intro i
@@ -96,6 +98,7 @@ theorem init_spread (b : Nat) (hb : b < 2 ^ 1088) :
   · rw [decide_eq_false (by omega), Bool.false_and]
     exact Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hb (Nat.pow_le_pow_right (by decide) (by omega)))
 
+set_option exponentiation.threshold 1600 in
 /-- Bit `z` of lane `l` of a packed block is bit `64 * l + z` of the block. -/
 theorem packBlock_testBit (b : Nat) (hb : b < 2 ^ 1088) (i : Nat) (hi : i < 1600) :
     (Sha3.packBlock b).testBit (25 * (i % 64) + i / 64) = (decide (i < 1088) && b.testBit i) := by

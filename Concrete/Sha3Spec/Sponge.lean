@@ -39,6 +39,7 @@ theorem toVec_absorbBlock (s blk : Nat) (hblk : blk < 2 ^ 1088) (B : BitVec 1088
     toVec (Sha3.absorbBlock s blk) = keccak_f .w1600 (toVec s ^^^ B.setWidth (b .w1600)) := by
   rw [Sha3.absorbBlock, ← keccak_f_toVec, toVec_xor_packBlock s blk hblk B hB]
 
+set_option exponentiation.threshold 1600 in
 theorem absorb_toVec (p nb : Nat) {m : Nat} (P : BitVec m)
     (hP : ∀ i < 1088 * nb, P.getLsbD i = p.testBit i) :
     ∀ k ≤ nb, ∀ s, toVec (Sha3.absorb p nb k s) =
@@ -90,13 +91,13 @@ theorem testBit_leValue (bs : List Byte) (i : Nat) :
       simp [hi, h0, Nat.mod_eq_of_lt hi, BitVec.testBit_toNat]
     · have h1 : i / 8 = (i - 8) / 8 + 1 := by omega
       have h2 : i % 8 = (i - 8) % 8 := by omega
-      simp only [hi, if_false, ih, h1, h2, List.length_cons, Nat.add_lt_add_iff_right,
+      simp only [hi, ite_false, ih, h1, h2, List.length_cons, Nat.add_lt_add_iff_right,
         List.getElem_cons_succ]
 
 theorem leValue_lt (bs : List Byte) : leValue bs < 2 ^ (8 * bs.length) := by
   apply Nat.lt_pow_two_of_testBit
   intro i hi
-  rw [testBit_leValue, dif_neg (by omega)]
+  rw [testBit_leValue, dite_eq_right (by omega)]
 
 theorem leValue_toBytesLE {n : Nat} (v : BitVec (8 * n)) :
     leValue ((BitVec.toBytesLE v).toList.map UInt8.toBitVec) = v.toNat := by
@@ -137,7 +138,7 @@ def msgOf (bs : List Byte) : ByteVec bs.length := ⟨(bs.map UInt8.ofBitVec).toA
 
 theorem getLsbD_msg (bs : List Byte) (i : Nat) (hi : i < 8 * bs.length) :
     (BitVec.ofBytesLE (msgOf bs)).getLsbD i = (leValue bs).testBit i := by
-  rw [BitVec.getLsbD_ofBytesLE _ _ hi, testBit_leValue, dif_pos (by omega)]
+  rw [BitVec.getLsbD_ofBytesLE _ _ hi, testBit_leValue, dite_eq_left (by omega)]
   simp [msgOf]
 
 theorem getLsbD_hashSuffix (t : Nat) : hashSuffix.getLsbD t = decide (t = 1) := by

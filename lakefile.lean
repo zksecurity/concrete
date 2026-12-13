@@ -2,6 +2,8 @@ import Lake
 open Lake DSL
 
 package concrete where
+  -- Mathlib is a module-system library; Concrete's files are not.
+  allowNonModules := true
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`relaxedAutoImplicit, false⟩]
 
 require Wychelean from git "https://github.com/rozbb/wychelean" @ "ec2ac4d18d2969f19f22291020f9e5552bd1e6d1"
