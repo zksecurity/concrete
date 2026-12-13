@@ -4,6 +4,7 @@ import ConcreteTest.Vectors
 import ConcreteTest.Limits
 import ConcreteTest.Witness
 import ConcreteTest.Shapes
+import ConcreteTest.Stated
 
 /-! Every declaration of the library and its tests uses only `propext`, `Classical.choice` and
 `Quot.sound`: no `sorryAx`, and no `Lean.ofReduceBool` or other axiom added by evaluating code. -/

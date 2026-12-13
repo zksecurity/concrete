@@ -48,6 +48,18 @@ theorem solved : ProgramClaim 0x6bff…2dc2 := ⟨witness% myProgram, proof, by 
 `#check_claim` also checks that the digest is a numeral, that the proof uses only the standard
 axioms, and that the tree is written out in the proof; it hands the tree back to the verifier.
 Parts of a tree can be named with `concrete_witness`, which proves their digest once for reuse.
+
+A claim may instead state the tree itself, `Q ∧ ConcreteTree t D`:
+
+```lean
+def MyProgramClaim (D : Nat) : Prop := IsGood myProgram ∧ ConcreteTree myProgram.encode D
+
+#check_claim solved : MyProgramClaim
+```
+
+The proof need not write `t` out: with `D` a numeral, `Typical D` is proved only by computing
+SHA3 of a tree equal to `t`, barring a collision, whatever term names `t`. `#check_claim` makes
+the same digest, claim and axiom checks, then takes the shape from the verifier's claim.
 Why `2 ^ 128 ≤ D` works, and what any such gate needs, is documented at `Typical`.
 
 The assumption is that no feasible proof establishes `Typical` for a digest it did not evaluate,
