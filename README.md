@@ -76,7 +76,7 @@ own file it is no evidence.
 [Caliper](https://github.com/zksecurity/caliper) states what a program does; Concrete commits to
 which program it is. The `ConcreteCaliper` library (`lake build ConcreteCaliper`; the checker
 library `Concrete` does not import it) writes a Caliper program `c : Stmt ι w` as a tree
-`c.tree` (ports through `Encodable`, injective), reads trees and DAGs back, and names programs
+`c.tree` (oracles through `Encodable`, injective), reads trees and DAGs back, and names programs
 with `concrete_program p`, which proves `p.witness_eq : p.tree = p.witness`. Both claim shapes
 apply:
 

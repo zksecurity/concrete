@@ -22,17 +22,17 @@ Within one program, the encoder works on the evaluated `Stmt` value and visits e
 once, merging equal subtrees, so a program built with sharing is encoded in time linear in its
 distinct objects.
 
-## The evaluator, and ports
+## The evaluator, and oracles
 
-`G` is evaluated with compiled code, at its own port type `ι`: the program value is not renamed
+`G` is evaluated with compiled code, at its own oracle type `ι`: the program value is not renamed
 (a renaming `c.mapO encode` would rebuild the program, losing its sharing and costing its
 expanded size). The encoder reads the value through the runtime type `Stmt ℕ 0`, which has the
 same representation as every `Stmt ι w`: constructors do not depend on `ι` or `w`, a word is a
-number at runtime, and a port is a field of the type parameter, stored boxed. The encoder never
-inspects a port; it passes it to the compiled `Encodable.encode` of `ι`, evaluated alongside
+number at runtime, and an oracle is a field of the type parameter, stored boxed. The encoder never
+inspects an oracle; it passes it to the compiled `Encodable.encode` of `ι`, evaluated alongside
 `G`, which receives exactly the boxed value a well-typed call would. Holes are fresh objects
 passed to `G` and recognised by address, as before the oracle machine, so no register, buffer or
-port code is reserved for them: a program containing an instruction equal to a hole is encoded
+oracle code is reserved for them: a program containing an instruction equal to a hole is encoded
 as itself. Whatever the encoder produces, the kernel checks it against `Stmt.tree`.
 
 The evaluator is `unsafe` (`evalExpr` at the erased type, behind `implemented_by`) and so is
@@ -65,7 +65,7 @@ private def numE (n : ℕ) : StateM EncState Expr :=
 private def nodeE (xs : List Expr) : StateM EncState Expr :=
   share <| mkApp (mkConst ``Concrete.Tree.node) (Witness.listExpr Witness.treeTy xs)
 
-/-- The witness term of `c.tree`, visiting each object of `c` once, with `code` the port
+/-- The witness term of `c.tree`, visiting each object of `c` once, with `code` the oracle
 encoding. Must agree with `Stmt.tree`; the kernel checks that it does. -/
 private partial def encode {κ : Type} (code : κ → ℕ) (c : Stmt κ 0) : StateM EncState Expr := do
   if let some e := (← get).byAddr[Witness.addr c]? then return e
@@ -99,7 +99,7 @@ private opaque evalProg (ty e : Expr) : MetaM (List (Stmt ℕ 0) → Stmt ℕ 0)
 private unsafe def evalCodeImpl (ty e : Expr) : MetaM (ℕ → ℕ) :=
   evalExpr _ ty e
 
-/-- Evaluate a port encoding `ι → ℕ` with compiled code, applied to ports read through
+/-- Evaluate an oracle encoding `ι → ℕ` with compiled code, applied to oracles read through
 `Stmt ℕ 0` (see the module docstring). -/
 @[implemented_by evalCodeImpl]
 private opaque evalCode (ty e : Expr) : MetaM (ℕ → ℕ)
@@ -115,11 +115,11 @@ def nameProgram (p : Name) : MetaM ℕ := do
   let stmtTy ← whnfR info.type
   let_expr Stmt ιE wE := stmtTy | throwError "`{p}` is not a `Stmt ι w`"
   let inst ← try synthInstance (← mkAppM ``Encodable #[ιE])
-    catch _ => throwError "the port type `{ιE}` of `{p}` has no `Encodable` instance"
+    catch _ => throwError "the oracle type `{ιE}` of `{p}` has no `Encodable` instance"
   let code ← evalCode (← mkArrow ιE (mkConst ``Nat)) (← mkAppOptM ``Encodable.encode #[ιE, inst])
   let env ← getEnv
-  -- Named programs of `p`'s own type and port encoding become holes; one of another type
-  -- (another port type or width, e.g. under `mapO`) or named under another `Encodable`
+  -- Named programs of `p`'s own type and oracle encoding become holes; one of another type
+  -- (another oracle type or width, e.g. under `mapO`) or named under another `Encodable`
   -- instance is evaluated and written out in place.
   let qs ← (info.value.getUsedConstants.filter (isNamedProgram env)).toList.eraseDups.toArray
     |>.filterM fun q => do

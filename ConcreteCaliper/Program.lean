@@ -9,15 +9,15 @@ first child is a leaf holding the constructor's tag and whose other children are
 in order. Numbers (registers, buffers, immediates, word values, operator indices) are leaves
 holding their shortest big-endian bytes (`num`). Sub-statements are children.
 
-**Ports.** A port `o : ι` is written as the number `Encodable.encode o`, so the encoding needs
+**Oracles.** An oracle `o : ι` is written as the number `Encodable.encode o`, so the encoding needs
 `[Encodable ι]` (`Sum` and `Empty` have Mathlib's instances; `TapeOp` gets one below, an example
-port type gets one next to it). A call `.query o dsts args` is the flat node
+oracle type gets one next to it). A call `.query o dsts args` is the flat node
 `[3, encode o, |dsts|, dsts…, args…]`; the length of `dsts` makes the split of the register
-leaves unambiguous. A tape draw is a call to the tape port, so it has no tag of its own. Neither
-the word width nor the port type is in the tree; the claim's type fixes both.
+leaves unambiguous. A tape draw is a call to the tape oracle, so it has no tag of its own. Neither
+the word width nor the oracle type is in the tree; the claim's type fixes both.
 
 `Stmt.ofTree?` reads a tree back, and `Stmt.ofTree?_tree` says it is a left inverse of
-`Stmt.tree` (ports through `Encodable.encodek`), so the encoding is injective
+`Stmt.tree` (oracles through `Encodable.encodek`), so the encoding is injective
 (`Stmt.tree_injective`). It is not a validator: it also accepts trees that are not encodings (a
 zero written with a byte, a leading zero byte, an immediate of `2 ^ w` or more, an announced split larger than the
 number of register leaves), so a tree from elsewhere should be checked by re-encoding. `Stmt.ofDag?`
@@ -54,7 +54,7 @@ open Concrete
 
 variable {ι : Type} {w : ℕ}
 
-/-! ## Operator and port codes -/
+/-! ## Operator and oracle codes -/
 
 /-- The index of a unary operator, its code in the tree. -/
 def UnOp.index : UnOp → ℕ
@@ -83,7 +83,7 @@ theorem UnOp.ofIndex?_index (op : UnOp) : UnOp.ofIndex? op.index = some op := by
 theorem BinOp.ofIndex?_index (op : BinOp) : BinOp.ofIndex? op.index = some op := by
   cases op <;> rfl
 
-/-- The tape port is code `0`. -/
+/-- The tape oracle is code `0`. -/
 instance : Encodable TapeOp where
   encode _ := 0
   decode n := if n = 0 then some .rand else none
@@ -124,7 +124,7 @@ def val? : Tree → Option ℕ
 @[simp] theorem num_val (n : ℕ) : val? (num n) = some n := by
   simp [num, val?, beValue_beBytes (lt_pow_byteLen n)]
 
-/-- A program as a tree: `node (tag :: operands)`, sub-statements in place, a port as its
+/-- A program as a tree: `node (tag :: operands)`, sub-statements in place, an oracle as its
 `Encodable` code. -/
 def Stmt.tree [Encodable ι] : Stmt ι w → Tree
   | .skip => .node [num 0]
@@ -174,7 +174,7 @@ def decodeNode (ι : Type) [Encodable ι] (w : ℕ) :
   | (some t, _) :: cs => decodeTag ι w t cs
   | _ => none
 
-/-- Read a tree back as a program over the ports `ι` at word width `w`. -/
+/-- Read a tree back as a program over the oracles `ι` at word width `w`. -/
 def Stmt.ofTree? (ι : Type) [Encodable ι] (w : ℕ) : Tree → Option (Stmt ι w)
   | .leaf _ => none
   | .node cs => decodeNode ι w (cs.map fun x => (val? x, Stmt.ofTree? ι w x))

@@ -77,14 +77,14 @@ From Concrete the bridge uses:
 - **The encoding** (`ConcreteCaliper/Program.lean`). `Stmt.tree : Stmt ι w → Concrete.Tree`,
   for `[Encodable ι]`. A statement is `node (tag :: operands)`. Numbers (registers, buffers,
   immediates, word values, operator indices) are leaves holding their shortest big-endian
-  bytes (`num`); sub-statements are children. A port is the number `Encodable.encode o`,
+  bytes (`num`); sub-statements are children. An oracle is the number `Encodable.encode o`,
   and a call `.query o dsts args` is the flat node `[3, encode o, |dsts|, dsts…, args…]`, the
-  length of `dsts` fixing the split. A tape draw is a call to the tape port and has no tag of its
+  length of `dsts` fixing the split. A tape draw is a call to the tape oracle and has no tag of its
   own. `TapeOp` has code `0`; `Sum` and `Empty` use Mathlib's instances (`inl a` at `2a`, `inr b`
-  at `2b + 1`); an example port type gets a hand-written instance next to its claim (`ROIdx`:
+  at `2b + 1`); an example oracle type gets a hand-written instance next to its claim (`ROIdx`:
   `hash` `0`, `program` `1`).
 - `Stmt.ofTree? ι w` reads a tree back, and `Stmt.ofTree?_tree : Stmt.ofTree? ι w c.tree = some c`
-  (ports through `Encodable.encodek`), so the encoding is injective (`Stmt.tree_injective`).
+  (oracles through `Encodable.encodek`), so the encoding is injective (`Stmt.tree_injective`).
   `Stmt.ofDag? ι w` decodes the DAG that `#check_claim` returns bottom-up, once per distinct
   node, keeping the sharing. Both use one per-node decoder, `decodeNode`.
 - `ConcreteProgram R D := ∃ t, (∃ c, c.tree = t ∧ R c) ∧ ConcreteTree t D`: some program with
@@ -111,13 +111,13 @@ From Concrete the bridge uses:
     hole, and `q.witness_eq` fills the hole. So `q` is not evaluated, encoded, hashed or unfolded
     by the kernel; naming `p` costs only `p`'s own code. If the kernel refuses, the environment
     is restored: no witness and no `witness_eq` is left behind.
-  - *The evaluator and ports.* `G` is evaluated at its own port type: the program value is not
+  - *The evaluator and oracles.* `G` is evaluated at its own oracle type: the program value is not
     renamed (a renaming `c.mapO encode` would rebuild it, losing its sharing). The encoder reads
     it through the runtime type `Stmt ℕ 0`, which has the representation of every `Stmt ι w`
-    (constructors do not depend on `ι` or `w`, a word is a number at runtime, a port is a boxed
-    field of the type parameter), and never inspects a port: it passes it to the compiled
+    (constructors do not depend on `ι` or `w`, a word is a number at runtime, an oracle is a boxed
+    field of the type parameter), and never inspects an oracle: it passes it to the compiled
     `Encodable.encode` of `ι`, evaluated alongside `G`. Holes are fresh objects recognised by
-    address, so no register, buffer or port code is reserved for them. Whatever the encoder
+    address, so no register, buffer or oracle code is reserved for them. Whatever the encoder
     produces, the kernel checks against `Stmt.tree`. The evaluator is `unsafe` code behind
     `implemented_by`, like Concrete's `Witness.addr`: metaprogram code, used by no proof.
   - *Sharing.* The encoder works on the evaluated `Stmt` value, visits each object once and
@@ -132,7 +132,7 @@ From Concrete the bridge uses:
   - *Limits of imports.* `q` must occur in `p`'s definition as a closed constant of `p`'s type.
     If `G` inspects its argument rather than placing it (`match q with …`, `q.mapO e`), the
     kernel check fails and `concrete_program` says so; such a program must be inlined. A named
-    program of another port type or width (the tape subroutine renamed into a game world with
+    program of another oracle type or width (the tape subroutine renamed into a game world with
     `mapO`) is not a hole: it is evaluated and written out in place, which is correct but costs
     its size. A named program reached only through another definition (a function of `p` that
     mentions `q` internally) is not detected and is written out again.
@@ -219,10 +219,10 @@ From Concrete the bridge uses:
   precondition and postcondition of `game_spec`, which read the RO table; it selects the expected
   time `gameTime .unit` and no buffer growth. `game_spec` gives `Spec.Holds`
   (`Spec.Holds.of_probTriple`); `#check_claim` accepts the stated claim, and the same code with its
-  ports swapped has another digest.
+  oracles swapped has another digest.
 - `twoGames`: the named game twice around the tape subroutine renamed with `mapO`; the game is a
   reference, the subroutine (named at `TapeOp`) is written out in place, the claim is accepted
-  and decodes back, also under a local instance numbering the ports the other way, and the
+  and decodes back, also under a local instance numbering the oracles the other way, and the
   readback test fails on another program.
 
 `ConcreteCaliperTest/Axioms.lean` pins `#print axioms` for the encoding theorems,
@@ -255,8 +255,8 @@ previous, costs about 18 ms per step for 100 and for 400 steps.
   `[]` for zero, and leading zero bytes, reduces an immediate modulo `2 ^ w`, and splits a call's register leaves at the
   announced length whatever their number. A claim's tree is always the canonical encoding (the
   claim says `c.tree = t`); a tree from elsewhere should be re-encoded and compared.
-- **Word width and port type.** The tree records neither `w` (`imm 0 255` has the same tree at
-  widths 8 and 64) nor `ι` (port codes are numbers; the meaning of a code is the `Encodable`
+- **Word width and oracle type.** The tree records neither `w` (`imm 0 255` has the same tree at
+  widths 8 and 64) nor `ι` (oracle codes are numbers; the meaning of a code is the `Encodable`
   instance's). The claim's type fixes both, with the instance the verifier's claim elaborates
   `Stmt.tree` with. A standalone artifact should carry them.
 - **Memory metric.** The memory bound is `ProbSpaceTriple`'s: net and peak buffer growth
