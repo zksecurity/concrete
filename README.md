@@ -67,3 +67,27 @@ by the inside of Keccak or otherwise. A proof may reuse digests evaluated in an 
 the evaluation happened when some build checked them, not necessarily the current one. Run
 `#check_claim` in an environment you control on a kernel-replayed submission: in the claimant's
 own file it is no evidence.
+
+## Caliper programs
+
+[Caliper](https://github.com/zksecurity/caliper) states what a program does; Concrete commits to
+which program it is. The `ConcreteCaliper` library (`lake build ConcreteCaliper`; the checker
+library `Concrete` does not import it) writes a Caliper program `c : Stmt ι w` as a tree
+`c.tree` (ports through `Encodable`, injective), reads trees and DAGs back, and names programs
+with `concrete_program p`, which proves `p.witness_eq : p.tree = p.witness`. Both claim shapes
+apply:
+
+```lean
+-- Stated: `prog` meets the verifier's `sumSpec`, and its tree has digest `D`.
+def SumClaim (D : ℕ) : Prop := sumSpec.Holds prog ∧ ConcreteTree prog.tree D
+
+theorem sumClaim : SumClaim 0xdcdc…c1ee := ⟨holds, by rw [prog.witness_eq]; concrete_tree⟩
+
+#check_claim sumClaim : SumClaim
+
+-- Existential: some program with property `R` has digest `D`; the tree is read back.
+def AnyProgram : ℕ → Prop := ConcreteProgram (ι := Empty) (w := 64) fun _ => True
+```
+
+See [docs/caliper.md](docs/caliper.md) for the encoding, named programs and the worked examples
+in `ConcreteCaliperTest`.

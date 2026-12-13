@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
         with:
-          build-args: "Concrete ConcreteTest"
+          build-args: "--wfail Concrete ConcreteTest ConcreteCaliper ConcreteCaliperTest"
           test: false
           lint: false
       - name: Forbidden sorry, tactics, options and files
@@ -25,14 +25,19 @@ jobs:
           if [ -n "$(git ls-files '*.py')" ]; then
             echo "Python files are not allowed" >&2; exit 1
           fi
+          # The checker library does not depend on Caliper; the bridge does.
+          if git grep -nE '^import (Caliper|ConcreteCaliper)' -- Concrete.lean 'Concrete/*.lean'; then
+            echo "Concrete imports Caliper" >&2; exit 1
+          fi
       - name: Replay with leanchecker
         run: |
           # One module per run: the v4.36.0 leanchecker crashes on some sets of several modules,
           # and on the root modules, which may only import.
-          if grep -vE '^(import .*)?$' Concrete.lean ConcreteTest.lean; then
+          if grep -vE '^(import .*)?$' Concrete.lean ConcreteTest.lean ConcreteCaliper.lean ConcreteCaliperTest.lean; then
             echo "root modules may only import" >&2; exit 1
           fi
           checker="$(dirname "$(elan which lean)")/leanchecker"
-          for m in $(git ls-files 'Concrete/*.lean' 'ConcreteTest/*.lean' | sed 's/\.lean$//; s#/#.#g'); do
+          for m in $(git ls-files 'Concrete/*.lean' 'ConcreteTest/*.lean' 'ConcreteCaliper/*.lean' \
+              'ConcreteCaliperTest/*.lean' | sed 's/\.lean$//; s#/#.#g'); do
             lake env "$checker" "$m"
           done
